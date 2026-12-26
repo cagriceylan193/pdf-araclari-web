@@ -25,9 +25,9 @@ const ILK = {
   alti: { renk: '#d32f2f' }, metin: { renk: '#111111', boy: 14 }, yapiskan: { renk: '#ffd400' },
 };
 const IPUCU = {
-  sec: 'Kaydırmak için sürükleyin. Bir notu seçmek için dokunun; seçiliyken sürükleyince taşınır, yeniden dokununca yazısı açılır.',
+  sec: 'Not seçmek için dokunun, taşımak için seçip sürükleyin.',
   metin: 'Metnin başlayacağı yere dokunun.', yapiskan: 'Notun duracağı yere dokunun.',
-  vurgu: 'Yazının üstünde sürükleyin.', alti: 'Yazının üstünde sürükleyin.', silgi: 'Silmek istediğiniz çizginin üstünden geçin. Çizginin tamamı silinir.',
+  vurgu: 'Yazının üstünde sürükleyin.', alti: 'Yazının üstünde sürükleyin.', silgi: 'Üstünden geçtiğiniz çizginin tamamı silinir.',
 };
 
 let olcer;
@@ -380,7 +380,8 @@ export function notKur() {
     silB.hidden = !not;
     const parmakYok = !tercih.parmakCiz && !tercih.kalemVar && ['kalem', 'fosfor', 'silgi', 'vurgu', 'alti'].includes(a);
     const yardim = parmakYok ? 'Parmakla çizmek için “Parmakla çiz”i açın.' : IPUCU[a];
-    ipucu.replaceChildren(el('b', {}, AD[a]), not ? ' seçili' : yardim ? `. ${yardim}` : '');
+    ipucu.hidden = !!not; // seçiliyken düzenle ve sil düğmeleri görünür
+    ipucu.replaceChildren(el('b', {}, AD[a]), yardim ? `. ${yardim}` : '');
   }
 
   let taslakYazi = '';
@@ -513,6 +514,7 @@ export function notKur() {
     const govde = el('.icerik.not-liste', { tabIndex: 0 }, el('p.soluk', {}, 'Sayfalar okunuyor.'));
     const d = pencere('liste-pencere', 'Notlar', govde, el('.dugmeler', {}, dugme('Kapat', null, () => d.close(), 'ana')));
     d.showModal();
+    d.querySelector('.ana').focus();
     const b = belge;
     for (let i = 0; i < b.sayfa; i += 1) {
       await notlariOku(i);

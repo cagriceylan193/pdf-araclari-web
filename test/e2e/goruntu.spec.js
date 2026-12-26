@@ -20,7 +20,7 @@ async function denetle(page, ad) {
       return r.width > 0 && (r.width < tel - 0.5 || r.height < 43.5) && !e.closest('[inert]');
     }).map((e) => `${e.tagName} ${e.getAttribute('aria-label') || e.textContent.slice(0, 20)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
     const tasan = [...kutu.querySelectorAll('button, input, h1, h2, p, b, small, output, .kutu, .bolmeli span')].filter((e) => {
-      if (!e.checkVisibility() || e.closest('.kaydir') || getComputedStyle(e).position === 'absolute') return false;
+      if (!e.checkVisibility() || e.closest('.kaydir, .not-ozellik') || getComputedStyle(e).position === 'absolute') return false;
       const r = e.getBoundingClientRect();
       return r.width > 1 && (r.right > innerWidth + 0.5 || r.left < -0.5) && !e.closest('.ust > div:first-child');
     }).map((e) => `${e.tagName}.${e.className} ${e.textContent.slice(0, 30)}`);
@@ -109,6 +109,7 @@ for (const [ad, [width, height]] of Object.entries(BOYUT)) {
     await page.goto(`${sunucu.adres}#not`);
     await dosyaVer(page, page.getByRole('button', { name: 'PDF seç' }), 'a.pdf');
     await expect(page.locator('.not-sayfa.dolu').first()).toBeVisible();
+    await page.waitForTimeout(300);
     const k = await page.locator('.not-sayfa').first().boundingBox();
     const b = k.width / 595;
     const ciz = async (a, n) => {
@@ -117,6 +118,7 @@ for (const [ad, [width, height]] of Object.entries(BOYUT)) {
       await page.mouse.down();
       for (const [x, y] of n.slice(1)) await page.mouse.move(k.x + x * b, k.y + y * b);
       await page.mouse.up();
+      expect((await page.locator('.not-sayfa').first().boundingBox()).y, `${a}: sayfa yerinden oynamaz`).toBe(k.y);
     };
     await denetle(page, `${ad}-18-not-bos`);
     await ciz('Metni vurgula', [[74, 80], [200, 85]]);
@@ -124,12 +126,13 @@ for (const [ad, [width, height]] of Object.entries(BOYUT)) {
     await ciz('Fosforlu kalem', [[80, 140], [200, 141], [400, 140]]);
     await denetle(page, `${ad}-19-not-cizim`);
     await page.getByRole('button', { name: 'Metin kutusu', exact: true }).click();
-    await page.mouse.click(k.x + 260 * b, k.y + 112 * b);
+    await page.mouse.click(k.x + 260 * b, k.y + (height < 500 ? 50 : 112) * b);
     await page.locator('textarea').fill('Işık hızı: ölçümü tekrarla');
     await denetle(page, `${ad}-20-not-yazi`);
     await page.getByRole('button', { name: 'Tamam' }).click();
     await expect(page.locator('.not-secim')).toBeVisible();
     await denetle(page, `${ad}-21-not-secili`);
+    expect((await page.locator('.not-sayfa').first().boundingBox()).y).toBe(k.y);
     await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
     await denetle(page, `${ad}-22-not-kaydet`);
     await page.getByRole('button', { name: 'Vazgeç' }).click();

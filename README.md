@@ -7,6 +7,7 @@ Bir kez açıldıktan sonra internetsiz de çalışır; iPad'de ana ekrana eklen
 |---|---|
 | PDF Kes | Sayfa seçip (dokunma, aralık, `1-10, 15, 8-, -5, 10-son`) yeni PDF yapar; her N sayfada bir böler |
 | Birleştir ve Düzenle | Birden çok PDF'in sayfalarını sıralar, döndürür, siler; geri al/yinele; sayfa numarası |
+| Not Al | Kalem (basınçlı), fosforlu kalem, silgi, metin vurgulama ve altını çizme, metin kutusu, yapışkan not; otomatik taslak; düzenlenebilir ya da düzleştirilmiş PDF |
 | Resimden PDF | JPG, PNG ve tarayıcının çözebildiği HEIC resimlerini tek PDF'te toplar |
 | Metin Tanıma (OCR) | Taranmış sayfalara görünmez metin katmanı ekler (Türkçe, İngilizce); metni olan sayfaları atlar |
 | Küçült | Üç düzeyde resimleri yeniden sıkıştırır; küçülmeyen dosyayı kaydetmez |
@@ -47,7 +48,8 @@ Statik barındırma yeterlidir; alt yolda çalışır, özel HTTP başlığı ge
     npm run test:hepsi     # sürüm listesi denetimi + ikisi
 
 Ekran görüntüleri `yerel/ekran/` altına yazılır (git dışı). Playwright'taki WebKit, iPad'deki Safari'nin kendisi değildir:
-paylaşım sayfası, HEIC, ekran klavyesi, bellek sınırı ve gerçek dokunma ancak iPad'de denenir.
+paylaşım sayfası, HEIC, ekran klavyesi, bellek sınırı ve gerçek dokunma ancak iPad'de denenir. Kalem basıncı, avuç reddi ve
+iki parmakla yakınlaştırma testlerde yapay olaylarla denenir; Apple Pencil gecikmesi ölçülmemiştir.
 
 ## Kütüphaneler ve lisans
 
@@ -75,12 +77,20 @@ Depoyu kapalı tutup siteyi herkese açmak lisansa uymaz.
     js/motor.js        Worker istekleri, iptal ve yeniden başlatma
     js/izgara.js       sayfa ızgarası (tembel küçük resim, seçim, sürükleme)
     js/arac-*.js       bölümler
+    js/not-pdf.js      notları standart PDF açıklaması olarak okur ve yazar
+    js/not-gorunum.js  sayfa görüntüleyici, kalem ve parmak girişi
+    js/taslak.js       not taslakları (IndexedDB)
     sw.js              çevrimdışı önbellek (tools/surum.js üretir)
 
 ## Sınırlar
 
 - Şifreli ya da sahibi tarafından kısıtlanmış PDF diğer bölümlerde açılmaz; önce PDF Şifrele bölümünde şifresi kaldırılır.
 - Şifre unutulursa dosya açılamaz. Şifre hiçbir yere kaydedilmez.
+- Not Al: taslaklar yalnız cihazda (IndexedDB) durur. Safari uzun süre açılmayan sitelerin verisini silebilir; biten iş PDF olarak
+  kaydedilmelidir. Taslak, PDF'in bir kopyasını da saklar.
+- Not Al: silgi çizginin tamamını siler. Metin kutusunda emoji ve Noto Sans alt kümesinde olmayan yazılar kullanılamaz (yapışkan notta kullanılır).
+- Düzleştirilmiş kopyada yapışkan notun yalnız simgesi kalır. Kalem basıncı PDF'te bu uygulamaya özgü bir alanda tutulur;
+  başka okuyucular çizgiyi doğru gösterir, ama orada düzenlenirse basınç bilgisi kaybolabilir.
 - OCR verisi (12 MB) ilk okumada iner; OCR'ı çevrimdışı kullanmak için bir kez internetle çalıştırın. El yazısı okunmaz,
   yan duran sayfa düzeltilmeden okunmaz.
 - Küçültme yalnız resimleri sıkıştırır; siyah beyaz (1 bit) resimlere ve maskelere dokunmaz.

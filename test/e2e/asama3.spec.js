@@ -1,4 +1,4 @@
-import { test, expect, dosyaVer, indir, incele } from './temel.js';
+import { test, expect, dosyaVer, indir, incele, g } from './temel.js';
 
 const sayfa = (page, n = 1) => page.locator('.not-sayfa').nth(n - 1);
 const ac = async (page, sunucu, dosya = 'a.pdf') => {
@@ -208,4 +208,46 @@ test('Not: klavyeyle seçme, silme, geri alma; iki parmakla yakınlaştırma', a
   await expect(page.locator('#yan')).toBeHidden();
   await page.getByRole('button', { name: 'Tam ekrandan çık' }).click();
   await expect(page.locator('#yan')).toBeVisible();
+});
+
+test('Not: döndürülmüş ve kırpılmış sayfada çizgi görülen yere yazılır', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu, 'b.pdf');
+  const olcu = incele('bilgi', g('b.pdf')).sayfalar;
+  await arac(page, 'Kalem');
+  await page.getByRole('button', { name: 'Kırmızı' }).click();
+  for (let i = 0; i < olcu.length; i += 1) {
+    await page.locator('.not-kap').evaluate((kap, n) => { kap.scrollTop = n; }, 0);
+    // sayfa ekrana gelene dek kaydır
+    const s = page.locator(`.not-sayfa[aria-label="Sayfa ${i + 1}"]`);
+    for (let d = 0; d < 40 && !await s.count(); d += 1) await page.locator('.not-kap').evaluate((kap) => { kap.scrollTop += 300; });
+    await s.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(150);
+    const k = await s.boundingBox();
+    const o = k.width / olcu[i].w;
+    await page.mouse.move(k.x + 40 * o, k.y + 60 * o);
+    await page.mouse.down();
+    await page.mouse.move(k.x + 90 * o, k.y + 60 * o, { steps: 8 });
+    await page.mouse.up();
+  }
+  const r = await kaydet(page, 'e-not-donuk.pdf');
+  for (let i = 0; i < olcu.length; i += 1) {
+    const [c, bos] = incele('nokta', r.yol, i, 65, 60, 65, 72);
+    expect(c[0], `sayfa ${i + 1}`).toBeGreaterThan(c[2] + 60);
+    expect(bos[0] - bos[2], `sayfa ${i + 1} çizgi dışı`).toBeLessThan(30);
+  }
+});
+
+test('Not: çevrimdışı not alınır, taslak sürer', async ({ page, sunucu }) => {
+  await page.goto(sunucu.adres);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await sunucu.kapat();
+  await ac(page, sunucu);
+  await iz(page, cizgi(80, 300, 280, 300));
+  await expect(page.getByText(/Taslak bu cihazda kayıtlı/)).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'a.pdf taslağını sürdür' }).click();
+  await expect(page.locator('.not-sayfa.dolu').first()).toBeVisible();
+  const r = await kaydet(page, 'e-not-cevrimdisi.pdf');
+  expect(incele('notlar', r.yol)[0].mu.map((a) => a[0])).toEqual(['Ink']);
 });
