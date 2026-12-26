@@ -26,7 +26,7 @@ Bu yapılmazsa kullanıcılar eski sürümde kalır (testler bunu denetler).
 ## iPad'de kullanma
 
 1. Siteyi **Safari**'de açın (iPadOS 16.4 ve üstü; HEIC için 17 ve üstü).
-2. Paylaş düğmesi > **Ana Ekrana Ekle**.
+2. Paylaş düğmesi > **Ana Ekrana Ekle**. Safari'de başlanmış not taslakları ana ekrandaki uygulamada görünmeyebilir; önce PDF olarak kaydedin.
 3. İş bitince **Kaydet / Paylaş** > **Dosyalar'a Kaydet**.
 
 Çevrimdışı çalışma ve paylaşım sayfası yalnız `https://` (ya da `localhost`) adresinde vardır.
@@ -36,7 +36,7 @@ Bu yapılmazsa kullanıcılar eski sürümde kalır (testler bunu denetler).
 Statik barındırma yeterlidir; alt yolda çalışır, özel HTTP başlığı gerekmez (CSP `index.html` içindedir, çok iş parçacıklı WASM kullanılmaz).
 
 - **GitHub Pages:** Settings > Pages > Deploy from a branch > kök klasör. `.nojekyll` hazırdır. Ücretsiz hesapta Pages için repo herkese açık olmalıdır.
-- **Başka statik barındırma:** repo kökünü olduğu gibi yükleyin.
+- **Başka statik barındırma:** repo kökünü olduğu gibi yükleyin. Yol `/pdf-araclari-web/` değilse `manifest.webmanifest` içindeki `id` değerini o yola göre değiştirin.
 
 ## Test
 
@@ -79,7 +79,7 @@ Depoyu kapalı tutup siteyi herkese açmak lisansa uymaz.
     js/arac-*.js       bölümler
     js/not-pdf.js      notları standart PDF açıklaması olarak okur ve yazar
     js/not-gorunum.js  sayfa görüntüleyici, kalem ve parmak girişi
-    js/taslak.js       not taslakları (IndexedDB)
+    js/taslak.js       not taslakları (IndexedDB; sekme kilidi, sürüm denetimi, kapanış yedeği)
     sw.js              çevrimdışı önbellek (tools/surum.js üretir)
 
 ## Sınırlar
@@ -87,7 +87,10 @@ Depoyu kapalı tutup siteyi herkese açmak lisansa uymaz.
 - Şifreli ya da sahibi tarafından kısıtlanmış PDF diğer bölümlerde açılmaz; önce PDF Şifrele bölümünde şifresi kaldırılır.
 - Şifre unutulursa dosya açılamaz. Şifre hiçbir yere kaydedilmez.
 - Not Al: taslaklar yalnız cihazda (IndexedDB) durur. Safari uzun süre açılmayan sitelerin verisini silebilir; biten iş PDF olarak
-  kaydedilmelidir. Taslak, PDF'in bir kopyasını da saklar.
+  kaydedilmelidir. Taslak, PDF'in bir kopyasını da saklar. Uygulama ansızın kapatılırsa en çok son 2 saniyenin çizgileri gidebilir.
+- Not Al: aynı taslak iki sekmede birden düzenlenemez; ikinci sekmede ayrı bir kopyası açılabilir.
+- Başka programın çizgi, metin kutusu ve yapışkan notları özgün görünümüyle taşınır. Zeminli, çerçeveli, zengin metinli, dönük ya da yazı
+  tipimizde olmayan harfli kutular yalnız taşınır ve silinir. Kilitli açıklamalar ve yorum yanıtları değiştirilmez.
 - Not Al: silgi çizginin tamamını siler. Metin kutusunda emoji ve Noto Sans alt kümesinde olmayan yazılar kullanılamaz (yapışkan notta kullanılır).
 - Düzleştirilmiş kopyada yapışkan notun yalnız simgesi kalır. Kalem basıncı PDF'te bu uygulamaya özgü bir alanda tutulur;
   başka okuyucular çizgiyi doğru gösterir, ama orada düzenlenirse basınç bilgisi kaybolabilir.

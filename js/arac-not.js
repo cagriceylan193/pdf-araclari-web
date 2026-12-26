@@ -312,7 +312,7 @@ export function notKur() {
   const sec1 = () => dosyaSec('application/pdf,.pdf').then(([f]) => f && ac(f));
   const taslakListe = el('ul.dosya-liste.taslaklar');
   const taslakKutu = el('section.kutu.taslak-kutu', { hidden: true }, el('h2', {}, 'Taslaklar'), taslakListe,
-    el('p.not', {}, 'Taslaklar yalnız bu cihazda durur. Safari’de uzun süre açılmayan sitelerin verisi silinebilir; uygulamayı ana ekrana ekleyin ve biten işi PDF olarak kaydedin.'));
+    el('p.not', {}, 'Taslaklar yalnız bu cihazda durur. Safari’de uzun süre açılmayan sitelerin verisi silinebilir; biten işi PDF olarak kaydedin. Uygulamayı ana ekrana eklemek bunu azaltır, ama Safari’deki taslaklar ana ekrandaki uygulamada görünmeyebilir: eklemeden önce PDF olarak kaydedin.'));
   const bosIc = bosAlan({
     ikonAdi: 'kalem', baslik: 'Bir PDF seçin', dugmeAdi: 'PDF seç', sec: sec1,
     metin: 'Kalemle ya da parmakla yazın, metni vurgulayın, not ekleyin. İşiniz bu cihazda kendiliğinden taslak olarak saklanır.',

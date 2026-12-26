@@ -100,6 +100,7 @@ test('Taslak: PDF kopyası yazılamadan kapanırsa notlar durur, dosya yeniden s
   await expect(page.getByText(/Taslak saklanamadı/)).toBeVisible();
   await page.goto('about:blank');
   const p = await yeniSekme(context, sunucu);
+  await expect(p.locator('.taslak-kutu')).toContainText(/Safari’deki taslaklar ana ekrandaki uygulamada görünmeyebilir.*önce PDF olarak kaydedin/);
   await surdur(p);
   const [f] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'PDF’i seç' }).click()]);
   await f.setFiles(g('a.pdf'));
