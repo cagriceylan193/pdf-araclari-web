@@ -24,7 +24,7 @@ test('DOI ayıklama: parantezli ve noktalı virgüllü eski DOI bozulmaz', () =>
 });
 
 test('arXiv: yeni ve eski biçim, sürüm, bağlantı, arXiv DOI', () => {
-  const b = { '1602.03837': '1602.03837', 'arXiv:1602.03837v2': '1602.03837v2', 'arXiv: 1602.03837 [gr-qc]': '1602.03837', 'https://arxiv.org/abs/1602.03837v1': '1602.03837v1', 'https://arxiv.org/pdf/1602.03837.pdf': '1602.03837', 'hep-th/9711200': 'hep-th/9711200', 'https://arxiv.org/abs/math.GT/0309136': 'math.gt/0309136', '10.48550/arXiv.1706.03762': '1706.03762', 'https://doi.org/10.48550/arXiv.1706.03762': '1706.03762' };
+  const b = { '1602.03837': '1602.03837', 'arXiv:1602.03837v2': '1602.03837v2', 'arXiv: 1602.03837 [gr-qc]': '1602.03837', 'https://arxiv.org/abs/1602.03837v1': '1602.03837v1', 'https://arxiv.org/pdf/1602.03837.pdf': '1602.03837', 'hep-th/9711200': 'hep-th/9711200', 'https://arxiv.org/abs/math.GT/0309136': 'math/0309136', 'math.GT/0309136': 'math/0309136', 'arXiv:math.GT/0309136v1': 'math/0309136v1', 'arXiv: cs.AI/0301001 [cs.AI]': 'cs/0301001', 'cond-mat.mes-hall/9901001': 'cond-mat/9901001', 'https://arxiv.org/pdf/quant-ph/9508027v2': 'quant-ph/9508027v2', '10.48550/arXiv.math/0309136': 'math/0309136', '10.48550/arXiv.1706.03762': '1706.03762', 'https://doi.org/10.48550/arXiv.1706.03762': '1706.03762' };
   for (const [g, c] of Object.entries(b)) {
     const { ogeler, gecersiz } = ayristir(g);
     assert.deepEqual([ogeler.map((o) => [o.tur, o.deger]), gecersiz], [[['arxiv', c]], []], g);
@@ -32,6 +32,19 @@ test('arXiv: yeni ve eski biçim, sürüm, bağlantı, arXiv DOI', () => {
   assert.equal(ayristir('1602.03837, 1706.03762').ogeler.length, 2);
   assert.equal(ayristir('1602.03837v1 arXiv:1602.03837').yinelenen, 1);
   assert.equal(kimlikCoz('1613.03837'), null, '13. ay yok');
+  assert.deepEqual(deger('math.GT/0309136,cs.AI/0301001, math/0309136'), ['math/0309136', 'cs/0301001']);
+  for (const x of ['example.org/0309136', 'site.co/0309136', 'uydurma/0309136']) assert.equal(kimlikCoz(x), null, x);
+});
+
+test('bioRxiv ve medRxiv: sürüm ve görünüm eki DOI’den ayrılır, başka önekte dokunulmaz', () => {
+  const a = '10.1101/2020.01.30.927871';
+  for (const e of ['', 'v1', 'v2', 'v1.full', 'v1.full.pdf', 'v2.full-text', 'v1.full.pdf+html', 'v3.abstract', 'v1.supplementary-material', 'v12.article-info', 'v1?versioned=true', 'v1.full#sec-2', '.full.pdf']) {
+    assert.deepEqual(deger(`https://www.biorxiv.org/content/${a}${e}`), [a], e);
+    if (!/[?#]/.test(e)) assert.deepEqual(deger(a + e), [a], `yalın ${e}`);
+  }
+  assert.deepEqual(deger('https://www.medrxiv.org/content/10.64898/2025.12.01.25341234v1.full.pdf'), ['10.64898/2025.12.01.25341234']);
+  assert.deepEqual(deger('https://www.biorxiv.org/content/10.1101/123456v2.full'), ['10.1101/123456']);
+  for (const x of ['10.1101/gr.123456.111', '10.1101/gad.1234567v1', '10.5555/2020.01.30.927871v1', '10.5555/kitapv1.full']) assert.deepEqual(deger(x), [x]);
 });
 
 test('başlık: HTML, MathML ve varlıklar düz yazı olur', () => {
@@ -49,18 +62,21 @@ test('bağlantı: yalnız https', () => {
 });
 
 const yer = (version, pdf, ek = {}) => ({ is_oa: true, version, pdf_url: pdf, landing_page_url: null, source: { display_name: 'Depo' }, ...ek });
-test('sürüm seçimi: yayımlanan önce; arXiv ayrı; sürümsüz, kapalı, http ve korsan alınmaz', () => {
+test('sürüm seçimi: yayımlanan önce, sürümü belirsiz en sonda; arXiv ayrı; http yükseltilir; kapalı ve korsan alınmaz', () => {
   const oa = { locations: [
     yer('submittedVersion', 'https://arxiv.org/pdf/1304.1068'), yer('acceptedVersion', 'https://pmc.example/a.pdf'),
     yer('publishedVersion', null, { landing_page_url: 'https://sayfa.example/x' }), yer('publishedVersion', 'https://dergi.example/x.pdf'),
-    yer(null, 'https://zenodo.example/rastgele.pdf'), yer('publishedVersion', 'https://kapali.example/x.pdf', { is_oa: false }),
-    yer('publishedVersion', 'http://guvensiz.example/x.pdf'), yer('publishedVersion', 'https://sci-hub.example/x.pdf'), yer('publishedVersion', 'javascript:alert(1)'), null,
+    yer(null, 'https://zenodo.example/rastgele.pdf', { landing_page_url: 'http://zenodo.example/kayit/1' }), yer('garip', 'https://b.example/b.pdf'), yer('publishedVersion', 'https://kapali.example/x.pdf', { is_oa: false }),
+    yer('submittedVersion', 'http://eski.example:80/x.pdf'), yer('publishedVersion', 'https://sci-hub.example/x.pdf'), yer('publishedVersion', 'javascript:alert(1)'), null,
   ] };
   assert.deepEqual(disSurumler(oa).map((s) => [s.tur, s.url, s.sayfa]), [
-    ['yayin', 'https://dergi.example/x.pdf', false], ['kabul', 'https://pmc.example/a.pdf', false], ['yayin', 'https://sayfa.example/x', true]]);
+    ['yayin', 'https://dergi.example/x.pdf', false], ['kabul', 'https://pmc.example/a.pdf', false], ['on', 'https://eski.example/x.pdf', false], ['yayin', 'https://sayfa.example/x', true],
+    ['belirsiz', 'https://b.example/b.pdf', false], ['belirsiz', 'https://zenodo.example/kayit/1', true]]);
+  assert.equal(disSurumler(oa).atlanan, true, 'javascript: bağlantılı açık kopya');
+  assert.equal(disSurumler({ locations: [yer('publishedVersion', null, { is_oa: false })] }).atlanan, false);
   assert.equal(arxivBul(oa), '1304.1068');
   assert.equal(arxivBul({ locations: [yer('submittedVersion', null, { landing_page_url: 'http://arxiv.org/abs/hep-th/9711200v2' })] }), 'hep-th/9711200v2');
-  for (const x of [null, {}, { locations: 'bozuk' }]) assert.deepEqual([disSurumler(x), arxivBul(x)], [[], '']);
+  for (const x of [null, {}, { locations: 'bozuk' }]) assert.deepEqual([[...disSurumler(x)], arxivBul(x)], [[], '']);
 });
 
 const K = { title: ['Observation of Gravitational Waves from a Binary Black Hole Merger'], author: [{ given: 'B.\u2009P.', family: 'Abbott' }, { name: 'LIGO & Virgo' }], 'container-title': ['Physical Review Letters'], issued: { 'date-parts': [[2016, 2, 11]] }, volume: '116', issue: '6', 'article-number': '061102', type: 'journal-article', DOI: '10.1103/physrevlett.116.061102', publisher: 'APS' };

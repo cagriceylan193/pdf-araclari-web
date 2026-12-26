@@ -7,12 +7,12 @@ import {
 export const EN_BUYUK = 100 * 1048576; // iPad belleği için indirme sınırı
 
 export class MakaleHatasi extends Error {
-  /** tur: yok | cevrimdisi | zaman | sinir | ag | bicim | buyuk | iptal */
+  /** tur: yok | cevrimdisi | zaman | sinir | ag | bicim | eksik | buyuk | iptal */
   constructor(tur, mesaj) { super(mesaj); this.tur = tur; }
 }
 const MESAJ = {
   cevrimdisi: 'İnternet bağlantısı yok. Bağlanınca yeniden deneyin.', zaman: 'Yanıt gelmedi. Biraz sonra yeniden deneyin.',
-  sinir: 'Kaynak şu an çok yoğun. Biraz sonra yeniden deneyin.', ag: 'Kaynağa ulaşılamadı.', bicim: 'Kaynaktan bozuk yanıt geldi.', yok: 'Kayıt bulunamadı.', iptal: 'İptal edildi.',
+  sinir: 'Kaynak şu an çok yoğun. Biraz sonra yeniden deneyin.', ag: 'Kaynağa ulaşılamadı.', bicim: 'Kaynaktan bozuk yanıt geldi.', yok: 'Kayıt bulunamadı.', eksik: 'PDF eksik indi. Yeniden deneyin.', iptal: 'İptal edildi.',
 };
 const hata = (tur) => new MakaleHatasi(tur, MESAJ[tur]);
 
@@ -91,8 +91,8 @@ async function arxivAra(doi, sinyal) {
     return { no, denetlendi: true };
   } catch (e) {
     if (sinyal?.aborted) throw hata('iptal');
-    // S2 bütün arXiv kayıtlarını tanır; DataCite yalnız DOI'si bildirilmiş olanları. Yine de biri “yok” dediyse sonuç vardır.
-    return { no: '', denetlendi: (e.errors || []).some((x) => x.tur === 'yok') };
+    // Birinin “yok” demesi yetmez: DataCite yalnız dergi DOI'si bildirilmiş arXiv kayıtlarını bilir
+    return { no: '', denetlendi: e.errors?.length === sorgular.length && e.errors.every((x) => x.tur === 'yok') };
   } finally {
     c.abort();
     sinyal?.removeEventListener('abort', dur);
@@ -104,7 +104,7 @@ const bekleHepsi = async (...l) => (await Promise.allSettled(l)).map((r) => (r.s
 
 /**
  * → { kunye, arxiv, dis: [sürüm], geriCekildi, durum: 'tamam' | 'araniyor', eksik }
- * eksik: açık sürüm kaynaklarının hiçbiri yanıt vermedi ('hepsi') ya da arXiv denetlenemedi ('arxiv').
+ * eksik: OpenAlex yanıt vermedi, açık sürüm bilinmiyor ('hepsi') ya da arXiv kaynaklarından biri yanıt vermedi ('arxiv').
  * guncelle: arXiv araması sürerken ilk sonuç.
  */
 export async function makaleBul(oge, { sinyal, guncelle } = {}) {
@@ -125,9 +125,9 @@ export async function makaleBul(oge, { sinyal, guncelle } = {}) {
   if (!kunye) throw [c.e, a.e].find((e) => e && e.tur !== 'yok') || hata('yok');
   const m = { kunye: { ...BOS(doi), ...kunye, doi: kunye.doi || doi }, dergiDoi: '', arxiv: arxivBul(a.v), dis: disSurumler(a.v), geriCekildi: a.v?.is_retracted === true, durum: 'tamam', eksik: '' };
   if (m.arxiv) return m;
-  guncelle?.({ ...m, durum: 'araniyor' });
-  const { no, denetlendi } = await arxivAra(doi, sinyal);
   const oaYok = !!a.e && a.e.tur !== 'yok';
+  guncelle?.({ ...m, durum: 'araniyor', eksik: oaYok ? 'hepsi' : 'arxiv' });
+  const { no, denetlendi } = await arxivAra(doi, sinyal);
   return { ...m, arxiv: no, eksik: no ? '' : oaYok ? 'hepsi' : denetlendi ? '' : 'arxiv' };
 }
 
@@ -157,6 +157,11 @@ export async function pdfIndir(no, { sinyal, ilerleme } = {}) {
     const b = new Blob(parca, { type: 'application/pdf' });
     const bas = new TextDecoder('latin1').decode(await b.slice(0, 1024).arrayBuffer());
     if (!bas.includes('%PDF-')) throw new MakaleHatasi('bicim', 'Gelen dosya PDF değil.');
+    // Yarım dosya: sonu yok ya da bildirilen boydan kısa. Sıkıştırılmış yanıtta boy karşılaştırılamaz;
+    // sıkıştırma başlığı CORS'ta gizli olabildiği için sonu yerinde olan dosyada küçük fark sayılmaz.
+    const son = new TextDecoder('latin1').decode(await b.slice(-4096).arrayBuffer());
+    const sikisik = !/^(identity)?$/i.test(y.headers.get('content-encoding') || '');
+    if (!son.includes('%%EOF') || (!sikisik && alinan < toplam - 1024 - toplam / 1000)) throw hata('eksik');
     return b;
   } catch (e) {
     throw e instanceof MakaleHatasi ? e : hata(s.tur()); // finally'deki kesme bundan sonra

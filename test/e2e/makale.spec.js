@@ -49,7 +49,7 @@ test('Makale: CORS’a takılan PDF tarayıcıda açılır; kapalı makale ve ya
     '10.1000/kurum': { cr: cevap(cr('Kurumda')), oa: cevap(oa([surum('acceptedVersion', 'https://arsiv.example/y.pdf')])) },
     '10.1000/arx': { cr: cevap(cr('Arxivde')), oa: cevap(oa([ARXIV])) },
     '10.1000/kapali': { cr: cevap(cr('Kapalı')), oa: cevap(oa()), s2: cevap({ externalIds: {} }) },
-    '10.1000/http': { cr: cevap(cr('Güvensiz')), oa: cevap(oa([surum('publishedVersion', 'http://a.example/x.pdf'), surum('publishedVersion', 'javascript:alert(1)'), surum('publishedVersion', 'https://sci-hub.example/x')])) },
+    '10.1000/http': { cr: cevap(cr('Güvensiz')), oa: cevap(oa([surum('publishedVersion', 'https://sci-hub.example/x')])) },
   }, { arxiv: 'kes' });
   await git(page, sunucu);
   await ara(page, '10.1000/kurum 10.1000/arx 10.1000/kapali 10.1000/http 10.1000/hicyok');
@@ -108,6 +108,69 @@ test('Makale: arXiv numarası Semantic Scholar’dan ya da DataCite’tan; başk
   await expect(kart(page, 2)).toContainText('Açık sürüm bulunamadı.');
   await expect(kart(page, 3)).toContainText('Ayşe Kaya');
   await expect(kart(page, 3)).toContainText('arXiv sürümü (2105.00005v2).');
+});
+
+test('Makale: “bulunamadı” yalnız bütün kaynaklar yanıt verince; atlanan açık kopya söylenir', async ({ page, sunucu, uyg }) => {
+  const yok = cevap({ externalIds: {} });
+  const oaVer = (...l) => ({ cr: cevap(cr('M')), oa: cevap(oa(l)), s2: yok });
+  let duzeldi = false;
+  await sahteAg(page, {
+    '10.1000/s2sus': { ...oaVer(), s2: () => (duzeldi ? yok : SINIR) },
+    '10.1000/dcsus': { ...oaVer(), ters: 'kes' },
+    '10.1000/duzhttp': oaVer(surum('publishedVersion', 'http://a.example/x.pdf')),
+    '10.1000/belirsiz': oaVer({ ...surum(null, 'https://z.example/k.pdf', 'Zenodo'), landing_page_url: 'https://z.example/kayit' }),
+    '10.1000/baglantisiz': oaVer(surum('publishedVersion', 'javascript:alert(1)')),
+    '10.1000/hepsiyok': oaVer(),
+  });
+  await git(page, sunucu);
+  await ara(page, ['s2sus', 'dcsus', 'duzhttp', 'belirsiz', 'baglantisiz', 'hepsiyok'].map((x) => `10.1000/${x}`).join(' '));
+  await expect(durum(page)).toHaveText('6 makale bulundu.', { timeout: 40000 });
+  for (const i of [0, 1]) {
+    await expect(kart(page, i)).toContainText('arXiv sürümü olup olmadığı öğrenilemedi.');
+    await expect(kart(page, i)).not.toContainText('Açık sürüm bulunamadı');
+    await expect(kart(page, i).getByRole('button', { name: 'Yeniden dene' })).toBeVisible();
+  }
+  await expect(kart(page, 2).getByRole('link', { name: 'PDF’i tarayıcıda aç' })).toHaveAttribute('href', 'https://a.example/x.pdf');
+  await expect(kart(page, 3)).toContainText('Sürümü belirtilmemiş bir açık kopya var: Zenodo.');
+  await expect(kart(page, 3).getByRole('link', { name: 'Kopyanın sayfası' })).toHaveAttribute('href', 'https://z.example/kayit');
+  await expect(kart(page, 4)).toContainText('Açık kopya bildirilmiş, ama bağlantısı kullanılamıyor.');
+  await expect(kart(page, 4).getByRole('link')).toHaveCount(1);
+  for (const i of [3, 4]) await expect(kart(page, i)).not.toContainText('Açık sürüm bulunamadı');
+  await expect(kart(page, 5)).toContainText('Açık sürüm bulunamadı.');
+  await expect(kart(page, 5).getByRole('button', { name: 'Yeniden dene' })).toHaveCount(0);
+  duzeldi = true;
+  await kart(page, 0).getByRole('button', { name: 'Yeniden dene' }).click();
+  await expect(kart(page, 0)).toContainText('Açık sürüm bulunamadı.');
+});
+
+test('Makale: yarım ya da açılamayan PDF anlaşılır hata verir, yeniden indirilir', async ({ page, sunucu, uyg }) => {
+  const tam = fs.readFileSync(g('a.pdf'));
+  const ver = (body, ek = {}) => ({ ...pdf(), body, headers: { ...pdf().headers, ...ek } });
+  const siradaki = [
+    ver(tam.subarray(0, tam.length >> 1)), // sonu yok
+    ver(tam, { 'content-length': String(tam.length + 50000) }), // sonu var ama bildirilenden kısa
+    ver(Buffer.from(`%PDF-1.7\n${'x'.repeat(3000)}\n%%EOF\n`)), // boyu doğru, içi bozuk
+    ver(tam),
+  ];
+  const istek = await sahteAg(page, { '10.1000/yarim': { cr: cevap(cr('Yarım')), oa: cevap(oa([ARXIV])) } }, { arxiv: () => siradaki.shift() });
+  await git(page, sunucu);
+  await ara(page, '10.1000/yarim');
+  await not(page).click();
+  await expect(page.locator('.bildirim')).toContainText('PDF eksik indi. Yeniden deneyin.');
+  await expect(kart(page)).toContainText('PDF uygulamaya alınamadı.');
+  await page.getByRole('button', { name: 'Yeniden dene' }).click();
+  await expect(kart(page).getByRole('link', { name: 'arXiv PDF’ini tarayıcıda aç' })).toBeVisible();
+  await expect(page.locator('dialog.sonuc'), 'eksik dosya verilmez').toHaveCount(0);
+  await page.getByRole('button', { name: 'Yeniden dene' }).click();
+  await page.locator('dialog.sonuc').getByRole('button', { name: 'Kapat' }).click(); // indirme düzeyinde sağlam görünür
+  await not(page).click();
+  await expect(page.locator('.bildirim')).toContainText('İnen PDF açılamadı; dosya eksik ya da bozuk.');
+  await expect(page.getByRole('heading', { name: 'Makale Getir' })).toBeVisible();
+  await page.getByRole('button', { name: 'Yeniden dene' }).click();
+  await page.locator('dialog.sonuc').getByRole('button', { name: 'Kapat' }).click();
+  await not(page).click();
+  await expect(page.locator('.not-alan .dosya-bilgi')).toContainText('Örnek_2021_Yarım.pdf');
+  expect(istek.filter((i) => i.url.startsWith('https://arxiv.org'))).toHaveLength(4);
 });
 
 test('Makale: dış veri işaretleme olarak çalışmaz; geri çekilmiş makale uyarısı', async ({ page, sunucu, uyg }) => {

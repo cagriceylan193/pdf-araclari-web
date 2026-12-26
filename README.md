@@ -101,7 +101,8 @@ Depoyu kapalı tutup siteyi herkese açmak lisansa uymaz.
 - Makale Getir: yayıncıların ve kurum arşivlerinin çoğu PDF'in başka siteden okunmasına izin vermez (CORS); bunlar tarayıcıda açılır,
   Dosyalar'a kaydedilip Not Al'da seçilir. Aracı sunucu kullanılmaz. Uygulamaya yalnız arXiv PDF'leri iner (en çok 100 MB).
 - Makale Getir: istekler çerezsiz ve referrer'sız gider; e-posta ya da anahtar gönderilmez. Kaynaklar, her sitede olduğu gibi, IP adresini görür.
-  Semantic Scholar anahtarsız istekleri sık sınırlar; o zaman arXiv sürümü OpenAlex ve DataCite'tan aranır.
+  Semantic Scholar anahtarsız istekleri sık sınırlar; o zaman arXiv sürümü OpenAlex ve DataCite'tan aranır,
+  bulunamazsa “öğrenilemedi” denir.
 - OCR verisi (12 MB) ilk okumada iner; OCR'ı çevrimdışı kullanmak için bir kez internetle çalıştırın. El yazısı okunmaz,
   yan duran sayfa düzeltilmeden okunmaz.
 - Küçültme yalnız resimleri sıkıştırır; siyah beyaz (1 bit) resimlere ve maskelere dokunmaz.

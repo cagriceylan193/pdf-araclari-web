@@ -1,8 +1,12 @@
 // Makale Getir'in ağ kullanmayan kısmı: DOI ayıklama, künye, sürüm seçimi, dosya adı, BibTeX.
 
 const DOI = /^10\.\d{4,9}\/\S+$/;
-const ARXIV = /^(\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}|[a-z][a-z-]+(?:\.[a-z]{2})?\/\d{7})(v\d+)?$/i;
-const YENI = String.raw`https?:\/\/|doi:|arxiv:|10\.\d{4,9}\/|\d{4}\.\d{4,5}(?:v\d+)?(?:[,;]|$)`;
+// Eski numara: arşiv adı, varsa alt sınıf (math.GT), yedi rakam. Alt sınıf numaranın parçası değildir.
+const ESKI = String.raw`(?:(?:astro|math|quant|acc|atom|chem|nucl|supr)-(?:ph|ex|th|con)|cond-mat|gr-qc|hep-(?:ex|lat|ph|th)|nlin|physics|math|cs|q-(?:bio|fin|alg)|stat|econ|eess|alg-geom|adap-org|ao-sci|bayes-an|chao-dyn|cmp-lg|comp-gas|dg-ga|funct-an|mtrl-th|patt-sol|plasm-ph|solv-int)(?:\.[a-z][a-z-]*)?\/\d{7}`;
+const ARXIV = new RegExp(String.raw`^(\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}|${ESKI})(v\d+)?$`, 'i');
+// bioRxiv/medRxiv bağlantısında DOI'ye eklenen sürüm ve görünüm: …123456v1.full.pdf
+const RXIV = /^(10\.(?:1101|64898)\/(?:\d{4}\.\d{2}\.\d{2}\.)?\d{6,8})(?:v\d+)?(?:[./][a-z].*)?$/i;
+const YENI = String.raw`https?:\/\/|doi:|arxiv:|10\.\d{4,9}\/|\d{4}\.\d{4,5}(?:v\d+)?(?:[,;]|$)|${ESKI}`;
 const say = (s, k) => s.split(k).length - 1;
 
 /** Sondaki noktalama ve dengesiz parantez: “(bkz. 10.1/x).” → 10.1/x */
@@ -21,12 +25,14 @@ const coz = (s) => { try { return decodeURIComponent(s); } catch { return s; } }
 const arxivOgesi = (s) => {
   const m = ARXIV.exec(s);
   if (!m) return null;
-  const no = m[1].toLowerCase();
+  const no = m[1].toLowerCase().replace(/^([a-z-]+)\.[a-z-]+\//, '$1/');
   return { tur: 'arxiv', deger: no + (m[2] || '').toLowerCase(), anahtar: `arxiv:${no}` };
 };
 /** Tek parça → { tur: 'doi'|'arxiv', deger, anahtar } ya da null */
 export function kimlikCoz(ham) {
   let s = uclariAt(ham).replace(/^(?:doi|arxiv)\s*[:=]\s*/i, '');
+  const dogrudan = arxivOgesi(s); // math.GT/0309136 alan adına benzer; önce bakılır
+  if (dogrudan) return dogrudan;
   const url = /^(?:https?:\/\/)?((?:[\w-]+\.)+[a-z]{2,})\/(.+)$/i.exec(s);
   if (url && !DOI.test(s)) {
     const [, kok, yol] = url;
@@ -37,7 +43,8 @@ export function kimlikCoz(ham) {
     s = /(^|\.)doi\.org$/i.test(kok) ? m[0] : m[0].replace(/\/(?:full|fulltext|abstract|pdf|epdf|meta|html)$|\.pdf$/i, '');
     s = uclariAt(s);
   }
-  if (!DOI.test(s)) return arxivOgesi(s);
+  if (!DOI.test(s)) return null;
+  s = RXIV.exec(s)?.[1] || s;
   const a = /^10\.48550\/arxiv\.(.+)$/i.exec(s);
   if (a) return arxivOgesi(a[1]);
   return { tur: 'doi', deger: s, anahtar: `doi:${s.toLowerCase()}` };
@@ -150,7 +157,7 @@ export function dataciteKunye(a) {
 // Açık sürümler
 // ---------------------------------------------------------------------------
 const YASAK = /(^|\.)(?:sci-?hub|scihub|libgen|library\.lol|annas-archive|z-?lib(?:rary)?|b-ok)\./i;
-const SIRA = { yayin: 0, kabul: 1, on: 2 };
+const SIRA = { yayin: 0, kabul: 1, on: 2, belirsiz: 3 };
 const SURUM = { publishedVersion: 'yayin', acceptedVersion: 'kabul', submittedVersion: 'on' };
 const arxivNo = (u) => {
   const m = /^https?:\/\/(?:www\.|export\.)?arxiv\.org\/(?:abs|pdf)\/([^?#]+)/i.exec(u || '');
@@ -161,21 +168,28 @@ export const arxivPdf = (no) => `https://arxiv.org/pdf/${no}`;
 /** OpenAlex kaydındaki arXiv numarası */
 export const arxivBul = (oa) => dizi(oa?.locations).map((l) => arxivNo(l?.pdf_url) || arxivNo(l?.landing_page_url)).find(Boolean) || '';
 
+/** http bağlantı açılmaz; https'ye yükseltilir */
+const yukselt = (u) => guvenliUrl(typeof u === 'string' ? u.replace(/^http:\/\//i, 'https://').replace(/^(https:\/\/[^/:@]+):80(?=\/|$)/i, '$1') : '');
+
 /**
- * Uygulama dışında açılacak yasal açık sürümler, iyiden kötüye: [{ tur: 'yayin'|'kabul'|'on', url, yer, sayfa }]
- * sayfa: doğrudan PDF değil, tanıtım sayfası. Sürümü belirtilmemiş kayıtlar (rastgele yüklemeler) alınmaz.
+ * Uygulama dışında açılacak yasal açık sürümler, iyiden kötüye: [{ tur: 'yayin'|'kabul'|'on'|'belirsiz', url, yer, sayfa }]
+ * sayfa: doğrudan PDF değil, tanıtım sayfası. Sürümü belirtilmemiş kopyada ('belirsiz') PDF yerine sayfası verilir.
+ * l.atlanan: bildirilmiş ama kullanılabilir bağlantısı olmayan açık kopya var.
  */
 export function disSurumler(oa) {
   const l = [];
+  let atlanan = false;
   for (const k of dizi(oa?.locations)) {
-    const tur = SURUM[k?.version];
-    if (!k?.is_oa || !tur || arxivNo(k.pdf_url) || arxivNo(k.landing_page_url)) continue;
-    const pdf = guvenliUrl(k.pdf_url);
-    const url = pdf || guvenliUrl(k.landing_page_url);
-    if (!url || YASAK.test(new URL(url).hostname)) continue;
-    l.push({ tur, url, yer: duzYazi(k.source?.display_name) || new URL(url).hostname, sayfa: !pdf });
+    const tur = SURUM[k?.version] || 'belirsiz';
+    if (!k?.is_oa || arxivNo(k.pdf_url) || arxivNo(k.landing_page_url)) continue;
+    const [pdf, sayfa] = [yukselt(k.pdf_url), yukselt(k.landing_page_url)];
+    const url = tur === 'belirsiz' ? sayfa || pdf : pdf || sayfa;
+    if (!url) { atlanan = true; continue; }
+    if (YASAK.test(new URL(url).hostname)) continue;
+    l.push({ tur, url, yer: duzYazi(k.source?.display_name) || new URL(url).hostname, sayfa: url !== pdf });
   }
-  return l.map((s, i) => [s, i]).sort(([a, i], [b, j]) => a.sayfa - b.sayfa || SIRA[a.tur] - SIRA[b.tur] || i - j).map(([s]) => s);
+  const sonuc = l.map((s, i) => [s, i]).sort(([a, i], [b, j]) => (a.tur === 'belirsiz') - (b.tur === 'belirsiz') || a.sayfa - b.sayfa || SIRA[a.tur] - SIRA[b.tur] || i - j).map(([s]) => s);
+  return Object.assign(sonuc, { atlanan });
 }
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ import { makaleBul, pdfIndir } from './makale-ag.js';
 const EN_COK = 30;
 const AYNI_ANDA = 3;
 const SAKLA = 150 * 1048576; // indirilen PDF'ler bellekte en çok bu kadar tutulur
-const DIS_AD = { yayin: 'Yayımlanan sürüm', kabul: 'Kabul edilmiş yazar sürümü', on: 'Ön baskı' };
+const DIS_AD = { yayin: 'Yayımlanan sürüm', kabul: 'Kabul edilmiş yazar sürümü', on: 'Ön baskı', belirsiz: 'Sürümü belirtilmemiş kopya' };
 const KISA_AD = { ...DIS_AD, kabul: 'Yazar sürümü' };
 
 const bag = (href, yazi, ikonAdi = 'dis', sinif = '') => el(`a.btn${sinif ? `.${sinif}` : ''}`, { href, target: '_blank', rel: 'noopener noreferrer' }, ikon(ikonAdi), el('span.yazi', {}, yazi));
@@ -98,7 +98,7 @@ export function makaleKur({ notAl }) {
           x.m = await makaleBul(x.oge, { sinyal, guncelle: (m) => { x.m = m; kartCiz(x); tazele(); } });
         } catch (e) {
           if (!e.tur) console.error(e);
-          if (x.m) x.m = { ...x.m, durum: 'tamam', eksik: x.m.dis.length ? '' : 'arxiv' }; // künye geldi, arXiv araması yarım kaldı
+          if (x.m) x.m = { ...x.m, durum: 'tamam' }; // künye geldi, arXiv araması yarım kaldı (eksik doludur)
           else x.hata = e.tur ? e : { tur: 'ag', message: 'Beklenmeyen bir hata oldu.' };
         }
         x.durum = 'bitti';
@@ -141,7 +141,14 @@ export function makaleKur({ notAl }) {
   }
   async function nottaAc(x) {
     const f = await pdfAl(x);
-    if (f) await notAl(f);
+    if (!f) return;
+    try { await notAl(f); } catch (e) {
+      if (e.tur !== 'bozuk') throw e;
+      x.pdf = null; // bozuk kopya bir daha verilmesin
+      x.engel = true;
+      kartCiz(x);
+      bildir('İnen PDF açılamadı; dosya eksik ya da bozuk. Yeniden deneyin ya da tarayıcıda açın.', 'hata');
+    }
   }
 
   // ---- kart (dış veri yalnız metin düğümü olarak yazılır) ----
@@ -167,23 +174,27 @@ export function makaleKur({ notAl }) {
     if (m.arxiv) {
       icerik.push(etiket('acik', oge.tur === 'arxiv' ? `arXiv sürümü (${m.arxiv})${m.dergiDoi ? '. Dergide de yayımlanmış; metin farklı olabilir.' : '.'}` : `arXiv sürümü bulundu (${m.arxiv}). Dergideki metinden farklı olabilir.`));
       if (x.engel) {
-        dugmeler.push(bag(arxivPdf(m.arxiv), 'arXiv PDF’ini tarayıcıda aç', 'dis', 'ana'), dugme('Yeniden dene', 'yinele', () => { x.engel = false; kaydet(x).catch(hataBildir); }));
+        dugmeler.push(bag(arxivPdf(m.arxiv), 'arXiv PDF’ini tarayıcıda aç', 'dis', 'ana'), dugme('Yeniden dene', 'yinele', () => { x.engel = false; kartCiz(x); kaydet(x).catch(hataBildir); }));
       } else dugmeler.push(dugme('Not Al’da aç', 'kalem', () => nottaAc(x).catch(hataBildir), 'ana'), dugme('Kaydet / Paylaş', 'paylas', () => kaydet(x).catch(hataBildir)));
-      if (ilk) dugmeler.push(bag(ilk.url, `${KISA_AD[ilk.tur]}${ilk.sayfa ? '' : ' (PDF)'}`));
+      if (ilk && ilk.tur !== 'belirsiz') dugmeler.push(bag(ilk.url, `${KISA_AD[ilk.tur]}${ilk.sayfa ? '' : ' (PDF)'}`));
+    } else if (ilk?.tur === 'belirsiz') {
+      icerik.push(etiket('kapali', `Sürümü belirtilmemiş bir açık kopya var: ${ilk.yer}. Yayımlanan metinle aynı olmayabilir.`));
+      dugmeler.push(bag(ilk.url, ilk.sayfa ? 'Kopyanın sayfası' : 'Kopyayı tarayıcıda aç'));
     } else if (ilk) {
       icerik.push(etiket('acik', `${DIS_AD[ilk.tur]} açık erişimde: ${ilk.yer}.`));
       dugmeler.push(bag(ilk.url, ilk.sayfa ? 'Açık sürümün sayfası' : 'PDF’i tarayıcıda aç', 'dis', 'ana'));
-      const y = digerleri.find((d) => d.yer !== ilk.yer);
+      const y = digerleri.find((d) => d.yer !== ilk.yer && d.tur !== 'belirsiz');
       if (y) dugmeler.push(bag(y.url, `Diğer kaynak: ${y.yer.length > 28 ? `${y.yer.slice(0, 28)}…` : y.yer}`));
-    } else if (!arayan && !m.eksik) icerik.push(etiket('kapali', 'Açık sürüm bulunamadı.'));
+    } else if (!arayan && m.dis.atlanan) icerik.push(etiket('kapali', 'Açık kopya bildirilmiş, ama bağlantısı kullanılamıyor. Yayıncı sayfasına bakın.'));
+    else if (!arayan && !m.eksik) icerik.push(etiket('kapali', 'Açık sürüm bulunamadı.'));
     if (arayan) icerik.push(etiket('kapali', 'arXiv sürümü aranıyor.'));
-    if (m.eksik === 'hepsi') icerik.push(etiket('hatali', 'Açık sürüm olup olmadığı öğrenilemedi; kaynaklar yanıt vermedi.'));
-    if (m.eksik === 'arxiv') icerik.push(etiket('hatali', 'arXiv sürümü olup olmadığı öğrenilemedi.'));
+    if (!arayan && m.eksik === 'hepsi') icerik.push(etiket('hatali', 'Açık sürüm olup olmadığı öğrenilemedi; kaynaklar yanıt vermedi.'));
+    if (!arayan && m.eksik === 'arxiv') icerik.push(etiket('hatali', 'arXiv sürümü olup olmadığı öğrenilemedi.'));
     if (m.eksik === 'kunye') icerik.push(etiket('hatali', 'Künye alınamadı; kaynaklar yanıt vermedi.'));
     if ((ilk && !m.arxiv) || x.engel) {
-      icerik.push(el('p.not', {}, 'Bu PDF uygulamanın içine inemiyor. Tarayıcıda açın, Paylaş > Dosyalar’a Kaydet’i seçin, sonra Not Al bölümünde “PDF seç” ile açın.'));
+      icerik.push(el('p.not', {}, `${x.engel ? 'PDF uygulamaya alınamadı. Yeniden deneyin ya da tarayıcıda' : 'Bu PDF uygulamanın içine inemiyor. Tarayıcıda'} açın, Paylaş > Dosyalar’a Kaydet’i seçin, sonra Not Al bölümünde “PDF seç” ile açın.`));
     }
-    if (m.eksik && !iptal) dugmeler.push(yeniden());
+    if (!arayan && m.eksik && !iptal) dugmeler.push(yeniden());
     const dergi = m.dergiDoi || (oge.tur === 'doi' ? k.doi : '');
     if (dergi) dugmeler.push(bag(doiUrl(dergi), 'Yayıncı sayfası'));
     dugmeler.push(dugme('BibTeX', 'kopya', () => kopyala(bibtex(k, m.arxiv))));
