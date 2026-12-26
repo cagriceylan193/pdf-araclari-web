@@ -53,6 +53,8 @@ const notSayisi = async (page) => {
 };
 
 test('Taslak: aralıksız yazarken de kaydedilir; ani kapanışta en çok son 2 saniye gider', async ({ page, sunucu, uyg, context }) => {
+  // Çökme gibi: gizlenme ve kapanma olayları uygulamaya hiç ulaşmaz
+  await page.addInitScript(() => { for (const [h, o] of [[document, 'visibilitychange'], [window, 'visibilitychange'], [window, 'pagehide']]) h.addEventListener(o, (e) => e.stopImmediatePropagation(), { capture: true }); });
   await ac(page, sunucu);
   await ciz(page, 20, 250);
   await page.close({ runBeforeUnload: false }); // “kayıtlı” yazısı beklenmez
@@ -126,6 +128,21 @@ test('Taslak: uygulama gizlenince beklemeden yazılır', async ({ page, sunucu, 
   expect((await depo(page)).adet).toEqual([3]);
   expect(s).toBe(1); // eşzamanlı yedek de yazıldı
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('acil')).length)).toBe(0);
+});
+
+test('Taslak: yalnız kapanma olayı gelse de eşzamanlı yedek yazılır', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu);
+  await ciz(page, 1);
+  await kayitli(page);
+  const acil = await page.evaluate(() => {
+    const kap = document.querySelector('.not-kap');
+    const r = document.querySelector('.not-sayfa').getBoundingClientRect();
+    for (const [ad, x] of [['pointerdown', 60], ['pointermove', 90], ['pointerup', 90]]) kap.dispatchEvent(new PointerEvent(ad, { bubbles: true, pointerId: 5, pointerType: 'pen', clientX: r.x + x, clientY: r.y + 200, pressure: 0.5 }));
+    window.dispatchEvent(new Event('pagehide'));
+    const k = Object.keys(localStorage).find((a) => a.includes('acil'));
+    return k ? JSON.parse(localStorage.getItem(k)).degisiklik.length : 0;
+  });
+  expect(acil).toBe(1);
 });
 
 test('Taslak: kaydedilemezse açıkça uyarır, kapatırken sorar', async ({ page, sunucu }) => {
@@ -224,6 +241,30 @@ test('İki sekme: Web Locks yokken de hiçbir not kaybolmaz', async ({ page, sun
   await page.reload();
   await surdur(page);
   expect(await notSayisi(page)).toBe(3);
+});
+
+test('İki sekme: ikinci sekmenin açılışı, açık ama henüz notsuz belgenin taslağına dokunmaz', async ({ page, sunucu, uyg, context }) => {
+  await ac(page, sunucu);
+  await expect.poll(async () => (await depo(page)).dosya).toBe(1);
+  const b = await yeniSekme(context, sunucu);
+  await b.waitForTimeout(500);
+  expect((await depo(b)).dosya).toBe(1);
+  await ciz(page, 1);
+  await kayitli(page);
+  expect(await depo(b)).toEqual({ adet: [1], dosya: 1 });
+});
+
+test('İki sekme: Web Locks yokken silinen taslak, açık sekmede not eklenince dosyasıyla geri gelir', async ({ page, sunucu, uyg, context }) => {
+  await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'locks', { value: undefined }));
+  await ac(page, sunucu);
+  await ciz(page, 1);
+  await kayitli(page);
+  const b = await yeniSekme(context, sunucu);
+  await b.getByRole('button', { name: 'a.pdf taslağını sil' }).click();
+  await b.getByRole('button', { name: 'Sil', exact: true }).click();
+  await expect.poll(async () => await depo(b)).toEqual({ adet: [], dosya: 0 });
+  await ciz(page, 1, 0, 1);
+  await expect.poll(async () => await depo(b)).toEqual({ adet: [2], dosya: 1 });
 });
 
 test('İki sekme: bu arada silinmiş taslak anlaşılır mesaj verir', async ({ page, sunucu, uyg, context }) => {

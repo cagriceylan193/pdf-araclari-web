@@ -97,7 +97,7 @@ const isler = {
     const d = ac(b.dosya);
     try { return c.metinKatmani(d, sayfalar); } finally { d.destroy(); }
   },
-  notlar: ({ belge: b, sayfa }) => nt.notlariOku(belge(b), sayfa),
+  notlar: ({ belge: b, sayfalar }) => sayfalar.map((no) => nt.notlariOku(belge(b), no)),
   notSayfasi: ({ belge: b, sayfa, gizli, olcek, bolge }) => nt.notSayfasi(belge(b), sayfa, gizli, olcek, bolge),
   notResmi: ({ belge: b, sayfa, indeks }) => nt.notResmi(belge(b), sayfa, indeks),
   metinSec: ({ belge: b, sayfa, p, q }) => nt.metinSec(belge(b), sayfa, p, q),

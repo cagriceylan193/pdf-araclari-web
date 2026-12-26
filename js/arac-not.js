@@ -138,19 +138,24 @@ export function notKur() {
     tazele();
   }
 
-  function notlariOku(no) {
-    if (!okunan.has(no)) {
-      const b = belge;
-      okunan.set(no, motor.istek('notlar', { belge: kimlik(b), sayfa: no }).then(async (l) => {
-        if (l.some((n) => n.tur === 'metin')) await yaziTipiYukle(); // satırlar yazı tipiyle ölçülür
+  /** no'dan başlayarak adet sayfanın dosyadaki notlarını (bir kez) okur. */
+  function notlariOku(no, adet = 1) {
+    const b = belge;
+    const sayfalar = [];
+    for (let i = no; i < Math.min(b.sayfa, no + adet); i += 1) if (!okunan.has(i)) sayfalar.push(i);
+    if (sayfalar.length) {
+      const is = motor.istek('notlar', { belge: kimlik(b), sayfalar }).then(async (l) => {
+        if (l.flat().some((n) => n.tur === 'metin')) await yaziTipiYukle(); // satırlar yazı tipiyle ölçülür
         if (belge !== b) return;
-        for (const n of l) {
-          const { indeks, ...not } = n;
-          asil.set(`e${no}-${indeks}`, { sayfa: no, indeks, not: not.tur === 'metin' && !not.ozgun ? satirlaMetin(not) : not });
-        }
-      }).catch((e) => { okunan.delete(no); hataBildir(e); }));
+        l.forEach((notlar, i) => {
+          for (const { indeks, ...not } of notlar) {
+            asil.set(`e${sayfalar[i]}-${indeks}`, { sayfa: sayfalar[i], indeks, not: not.tur === 'metin' && !not.ozgun ? satirlaMetin(not) : not });
+          }
+        });
+      }).catch((e) => { if (belge === b) for (const i of sayfalar) okunan.delete(i); hataBildir(e); });
+      for (const i of sayfalar) okunan.set(i, is);
     }
-    return okunan.get(no);
+    return Promise.all(Array.from({ length: Math.min(b.sayfa, no + adet) - no }, (_, i) => okunan.get(no + i)));
   }
 
   /** Başka programın notunun özgün görünümü; ilk istekte yüklenir, gelince sayfa yeniden çizilir. */
@@ -545,8 +550,8 @@ export function notKur() {
     d.showModal();
     d.querySelector('.ana').focus();
     const b = belge;
-    for (let i = 0; i < b.sayfa; i += 1) {
-      await notlariOku(i);
+    for (let i = 0; i < b.sayfa; i += 40) {
+      await notlariOku(i, 40);
       if (belge !== b || !d.open) return;
     }
     const ciz = () => {
