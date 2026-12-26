@@ -24,6 +24,8 @@ async function denetle(page, ad) {
       const r = e.getBoundingClientRect();
       return r.width > 1 && (r.right > innerWidth + 0.5 || r.left < -0.5) && !e.closest('.ust > div:first-child');
     }).map((e) => `${e.tagName}.${e.className} ${e.textContent.slice(0, 30)}`);
+    const [t, y] = ['.onizleme canvas', '.dosya-yazi'].map((q) => [...kutu.querySelectorAll(q)].find((e) => e.checkVisibility())?.getBoundingClientRect());
+    if (t && y && t.bottom > y.top + 0.5 && t.right > y.left + 0.5) tasan.push('önizleme yazının üstünde');
     return { en: document.documentElement.scrollWidth - innerWidth, kucuk, tasan };
   });
   await page.screenshot({ path: path.join(EKRAN, `${ad}.png`), animations: 'disabled' });
@@ -77,6 +79,33 @@ for (const [ad, [width, height]] of Object.entries(BOYUT)) {
     await page.getByLabel('Döşeme').check();
     await page.waitForTimeout(400);
     await denetle(page, `${ad}-10-filigran-doseme`);
+
+    await page.goto(`${sunucu.adres}#ocr`);
+    await dosyaVer(page, page.getByRole('button', { name: 'PDF seç' }), 'tarama.pdf');
+    await yuklendi(page, 2);
+    await expect(page.getByRole('button', { name: '3 sayfayı oku' })).toBeEnabled();
+    await denetle(page, `${ad}-12-ocr`);
+    await cek(page, () => denetle(page, `${ad}-13-ocr-secenek`));
+
+    await page.goto(`${sunucu.adres}#kucult`);
+    await dosyaVer(page, page.getByRole('button', { name: 'PDF seç' }), 'fotolu.pdf');
+    await expect.poll(() => page.locator('.onizleme canvas').first().evaluate((c) => c.width)).toBeGreaterThan(50);
+    await denetle(page, `${ad}-14-kucult`);
+    await page.getByRole('button', { name: 'Küçült', exact: true }).click();
+    await expect(page.locator('dialog.sonuc')).toBeVisible({ timeout: 60000 });
+    await denetle(page, `${ad}-15-kucult-sonuc`);
+    await page.getByRole('button', { name: 'Kapat' }).click();
+
+    await page.goto(`${sunucu.adres}#sifre`);
+    await dosyaVer(page, page.getByRole('button', { name: 'PDF seç' }), 'a.pdf');
+    await page.getByLabel('Şifre', { exact: true }).fill('ornek');
+    await denetle(page, `${ad}-16-sifre`);
+    await dosyaVer(page, page.getByRole('button', { name: 'Başka PDF aç' }), 'sifreli.pdf');
+    await page.getByLabel('Mevcut şifre').fill('yanlis');
+    await page.getByRole('button', { name: 'Şifreyi kaldır' }).click();
+    await expect(page.getByText('Şifre yanlış.')).toBeVisible();
+    await denetle(page, `${ad}-17-sifre-kaldir`);
+
     if (width < 1000) await page.getByRole('button', { name: /Araçlar menüsü/ }).click();
     await page.getByRole('button', { name: 'Hakkında ve lisans' }).click();
     await denetle(page, `${ad}-11-hakkinda`);

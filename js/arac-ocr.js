@@ -18,7 +18,7 @@ export function ocrKurulum() {
 
   const izgara = new Izgara({
     ad: 'Sayfalar',
-    ipucu: 'Okunacak sayfaları seçin. Metni olan sayfalar küçük resmin altında yazar.',
+    ipucu: 'Okunacak sayfaları seçin. Zaten metni olan sayfaların altında “Metin var” yazar.',
     ciz: (o, en) => motor.istek('goruntu', { belge: kimlik(belge), sayfa: o.sayfa, en }),
     oran: (o) => o.oran,
     altyazi: (o) => (metinli?.has(o.sayfa) ? { alt: 'Metin var' } : {}),

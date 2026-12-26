@@ -8,6 +8,9 @@ Bir kez açıldıktan sonra internetsiz de çalışır; iPad'de ana ekrana eklen
 | PDF Kes | Sayfa seçip (dokunma, aralık, `1-10, 15, 8-, -5, 10-son`) yeni PDF yapar; her N sayfada bir böler |
 | Birleştir ve Düzenle | Birden çok PDF'in sayfalarını sıralar, döndürür, siler; geri al/yinele; sayfa numarası |
 | Resimden PDF | JPG, PNG ve tarayıcının çözebildiği HEIC resimlerini tek PDF'te toplar |
+| Metin Tanıma (OCR) | Taranmış sayfalara görünmez metin katmanı ekler (Türkçe, İngilizce); metni olan sayfaları atlar |
+| Küçült | Üç düzeyde resimleri yeniden sıkıştırır; küçülmeyen dosyayı kaydetmez |
+| PDF Şifrele | AES-256 ile şifreler; yalnız doğru şifreyle şifre kaldırır |
 | Filigran | Metin ya da logo; ortada tek ya da döşeme; canlı önizleme |
 
 ## Çalıştırma
@@ -38,7 +41,7 @@ Statik barındırma yeterlidir; alt yolda çalışır, özel HTTP başlığı ge
 
     npm ci
     npx playwright install webkit
-    pip install pymupdf pillow
+    pip install pymupdf pypdf pillow
     npm test               # birim testleri; çıktılar PyMuPDF ile bağımsız okunur
     npm run test:e2e       # WebKit ile uçtan uca, iPad ve telefon boyutları
     npm run test:hepsi     # sürüm listesi denetimi + ikisi
@@ -53,6 +56,8 @@ Bu depo **AGPL-3.0-or-later** lisanslıdır (`LICENSE`), çünkü PDF motoru AGP
 | Bileşen | Lisans | Yer |
 |---|---|---|
 | MuPDF.js 1.28.6 (Artifex) | AGPL-3.0-or-later | `vendor/mupdf/` |
+| Tesseract 5 + Leptonica (tesseract.js-core 6.1.2, tek iş parçacığı) | Apache-2.0, BSD-2 | `vendor/tesseract/` |
+| Dil verisi tur, eng ([tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) 8741641) | Apache-2.0 | `vendor/tesseract/` |
 | Noto Sans (alt küme) | SIL OFL 1.1 | `fonts/` |
 
 **Neden MuPDF.js:** çizim, sayfa düzenleme, AES-256 şifreleme, resim yeniden sıkıştırma ve standart açıklama (not alma) tek motorda var;
@@ -74,7 +79,11 @@ Depoyu kapalı tutup siteyi herkese açmak lisansa uymaz.
 
 ## Sınırlar
 
-- Şifreli ya da sahibi tarafından kısıtlanmış PDF işlenmez.
+- Şifreli ya da sahibi tarafından kısıtlanmış PDF diğer bölümlerde açılmaz; önce PDF Şifrele bölümünde şifresi kaldırılır.
+- Şifre unutulursa dosya açılamaz. Şifre hiçbir yere kaydedilmez.
+- OCR verisi (12 MB) ilk okumada iner; OCR'ı çevrimdışı kullanmak için bir kez internetle çalıştırın. El yazısı okunmaz,
+  yan duran sayfa düzeltilmeden okunmaz.
+- Küçültme yalnız resimleri sıkıştırır; siyah beyaz (1 bit) resimlere ve maskelere dokunmaz.
 - Birden çok dosya birleşince form alanları sayfaya işlenir (değerler görünür, düzenlenemez); tek dosyada alanlar korunur.
 - Dijital imzalı PDF'in kopyasında imza geçerliliğini yitirir.
 - JPG ve PNG yeniden sıkıştırılmaz; fotoğraftaki konum ve cihaz bilgisi çıkarılır. HEIC, WEBP gibi biçimler JPG'ye çevrilir ve

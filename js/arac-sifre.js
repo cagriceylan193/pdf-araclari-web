@@ -33,9 +33,12 @@ export function sifreKur() {
   const s3 = sifreGirdi('done');
   const not1 = el('p.not', { role: 'status' });
   const not3 = el('p.not', { role: 'status' });
-  const goster = anahtar('Şifreyi göster', null, false, (a) => { for (const g of [s1, s2, s3]) g.type = a ? 'text' : 'password'; });
-  const koyKart = kart('Yeni şifre', alan('Şifre', s1), alan('Şifre (yeniden)', s2), not1);
-  const kaldirKart = kart('Dosyanın şifresi', alan('Mevcut şifre', s3), not3);
+  const gosterler = [0, 1].map(() => anahtar('Şifreyi göster', null, false, (a) => {
+    for (const g of [s1, s2, s3]) g.type = a ? 'text' : 'password';
+    for (const k of gosterler) k.querySelector('input').checked = a;
+  }));
+  const koyKart = kart('Yeni şifre', alan('Şifre', s1), alan('Şifre (yeniden)', s2), not1, gosterler[0]);
+  const kaldirKart = kart('Dosyanın şifresi', alan('Mevcut şifre', s3), not3, gosterler[1]);
   const uyari = el('p.uyari-kutu', {}, 'Şifreyi unutursanız dosya açılamaz. Uygulama şifreyi saklamaz ve geri getiremez. Şifresiz asıl dosyayı saklayın.');
 
   const modSec = bolmeli('İşlem', [['koy', 'Şifre koy'], ['kaldir', 'Şifre kaldır']], mod, (d) => { mod = d; temizle(); });
@@ -45,7 +48,7 @@ export function sifreKur() {
   const iskelet = aracIskeleti({
     id: 'sifre', ad: 'PDF Şifrele', aciklama: 'PDF’i AES-256 ile şifreleyin ya da bildiğiniz şifreyi kaldırın.', tur: 'akis',
     ust: [baskaBtn], alan: el('.alan-kap', {}, bos, gorunum.kok),
-    panel: [el('.ic-ayar', {}, modSec, koyKart, kaldirKart), el('.ic-ayar', {}, uyari, kart(null, goster, alan('Dosya adı', adGirdi)))], dok: [kaydetBtn],
+    panel: [el('.ic-ayar', {}, modSec, koyKart, kaldirKart), el('.ic-ayar', {}, uyari, kart(null, alan('Dosya adı', adGirdi)))], dok: [kaydetBtn],
   });
 
   function temizle() {

@@ -9,7 +9,8 @@ export function dosyaKarti() {
   const ad = el('b');
   const bilgi = el('span.soluk');
   const etiket = el('p.etiket-kutu', { role: 'status', hidden: true });
-  const kok = el('.alan.dosya-karti', { hidden: true }, el('.onizleme', {}, tuval, kilit), el('.dosya-yazi', {}, ad, bilgi, etiket));
+  const onizleme = el('.onizleme', {}, tuval);
+  const kok = el('.alan.dosya-karti', { hidden: true }, onizleme, kilit, el('.dosya-yazi', {}, ad, bilgi, etiket));
   let no = 0;
   return {
     kok,
@@ -23,7 +24,7 @@ export function dosyaKarti() {
       etiket.textContent = yazi;
       etiket.hidden = !yazi;
       kilit.hidden = !kilitli;
-      tuval.hidden = kilitli;
+      onizleme.hidden = kilitli;
       tuval.width = 0;
       if (kilitli) return;
       const g = await motor.istek('goruntu', { belge: kimlik(belge), sayfa: 1, en: 480 });

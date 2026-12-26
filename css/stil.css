@@ -269,8 +269,8 @@ input[type="range"]:focus-visible { outline: 2px solid var(--vurgu-yazi); outlin
 
 /* ---- tek dosyalı bölümler ---- */
 .dosya-karti { align-items: center; justify-content: center; gap: 16px; padding: 24px; }
-.onizleme { flex: 0 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.onizleme canvas { display: block; max-width: 100%; max-height: min(480px, 100%); background: #fff; border-radius: 4px; box-shadow: 0 0 0 1px #0008; }
+.onizleme { flex: 0 1 480px; width: 100%; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
+.onizleme canvas { display: block; max-width: 100cqw; max-height: 100cqh; background: #fff; border-radius: 4px; box-shadow: 0 0 0 1px #0008; }
 .kilit { width: 128px; height: 128px; display: grid; place-items: center; border-radius: 24px; background: var(--vurgu-acik); color: var(--vurgu-yazi); }
 .dosya-yazi { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; text-align: center; }
 .dosya-yazi b { font-weight: 600; overflow-wrap: anywhere; }
@@ -415,6 +415,12 @@ progress::-moz-progress-bar { background: var(--vurgu-yazi); }
   .ust .dar-simge, .ust-dugme .btn { width: 44px; padding: 0 !important; }
   .ust-dugme .btn .yazi { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .izgara { gap: 8px; padding: 8px; }
+  .akis .alan-kap:has(.dosya-karti:not([hidden])) { flex: 0 0 auto; }
+  .dosya-karti { flex-direction: row; justify-content: flex-start; gap: 16px; padding: 12px 16px; }
+  .onizleme { flex: none; width: 72px; height: 80px; }
+  .kilit { width: 64px; height: 64px; }
+  .kilit .ikon { width: 32px; height: 32px; }
+  .dosya-yazi { flex: 1; min-width: 0; align-items: flex-start; text-align: left; }
   .arac-cubuk { padding-left: 12px; gap: 4px; }
   .arac-cubuk .dugme-grup { gap: 0; }
   .arac-cubuk.ikinci { justify-content: space-between; gap: 0; padding: 4px; }
