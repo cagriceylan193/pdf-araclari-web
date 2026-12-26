@@ -36,8 +36,11 @@ export function yaziTipi() {
 // ---------------------------------------------------------------------------
 const TUM_IZINLER = ['print', 'copy', 'edit', 'annotate', 'form', 'assemble'];
 
-/** kaynak: Uint8Array ya da mupdf.Stream */
-export function belgeAc(kaynak) {
+const sifreliMi = (doc) => ![undefined, '', 'None'].includes(doc.getMetaData('encryption'));
+const kisitliMi = (doc) => sifreliMi(doc) && !TUM_IZINLER.every((i) => doc.hasPermission(i));
+
+/** kaynak: Uint8Array ya da mupdf.Stream. Şifreli belge de açılır; çağıran denetler. */
+export function hamAc(kaynak) {
   let doc;
   try {
     doc = mupdf.Document.openDocument(kaynak, 'application/pdf');
@@ -48,13 +51,19 @@ export function belgeAc(kaynak) {
     doc.destroy();
     throw new PdfHatasi('Bu dosya PDF değil.', 'bozuk');
   }
+  return doc;
+}
+
+/** Yalnız işlenebilen (şifresiz, kısıtsız, sayfası olan) belgeyi açar. */
+export function belgeAc(kaynak) {
+  const doc = hamAc(kaynak);
   if (doc.needsPassword()) {
     doc.destroy();
-    throw new PdfHatasi('Bu PDF şifreli. Şifresiz kopyasıyla deneyin.', 'sifreli');
+    throw new PdfHatasi('Bu PDF şifreli. Önce “PDF Şifrele” bölümünde şifresini kaldırın.', 'sifreli');
   }
-  if (doc.getMetaData('encryption') && !TUM_IZINLER.every((i) => doc.hasPermission(i))) {
+  if (kisitliMi(doc)) {
     doc.destroy();
-    throw new PdfHatasi('Bu PDF, sahibi tarafından kısıtlanmış; işlenemez.', 'kisitli');
+    throw new PdfHatasi('Bu PDF, sahibi tarafından kısıtlanmış. “PDF Şifrele” bölümünde sahip şifresiyle kaldırabilirsiniz.', 'kisitli');
   }
   let n = 0;
   try { n = doc.countPages(); } catch { /* aşağıda bildirilir */ }
@@ -621,6 +630,157 @@ export function duzenle(ac, ogeler, numara, ilerleme) {
     if (doc && ![...belgeler.values()].includes(doc)) doc.destroy();
     for (const d of belgeler.values()) d.destroy();
   }
+}
+
+// ---------------------------------------------------------------------------
+// Şifre
+// ---------------------------------------------------------------------------
+const SIFRE_ENCOK = 40;
+
+/**
+ * PDF okuyucular şifreyi SASLprep ile normalleştirir; bu işlemde değişen karakterler bir
+ * okuyucuda açılıp diğerinde açılmayan dosya üretir, bu yüzden reddedilir.
+ * @returns {string} dosyaya yazılacak (NFC) şifre
+ */
+export function sifreHazirla(sifre) {
+  if (!sifre?.trim()) throw new PdfHatasi('Şifre boş olamaz.', 'sifre');
+  const s = sifre.normalize('NFC');
+  if (s.normalize('NFKC') !== s || /\p{C}/u.test(s) || /[^\S ]/u.test(s)) {
+    throw new PdfHatasi('Şifrede bazı PDF okuyucuların tanımadığı özel bir karakter var. Harf, rakam ve klavyedeki işaretleri kullanın.', 'sifre');
+  }
+  const n = [...s].length;
+  if (n > SIFRE_ENCOK) throw new PdfHatasi(`Şifre çok uzun: ${n} karakter. En fazla ${SIFRE_ENCOK} karakter olabilir.`, 'sifre');
+  if (new TextEncoder().encode(s).length > 127) throw new PdfHatasi('Şifre çok uzun: emoji gibi karakterler fazla yer kaplıyor. Kısaltın.', 'sifre');
+  return s;
+}
+
+/** Alt hataların metni taşınmaz: şifreyle ilgili bilgi içerebilir. */
+function gizliYap(f) {
+  try { return f(); } catch (e) {
+    if (e instanceof PdfHatasi) throw e;
+    throw new PdfHatasi('İşlem tamamlanamadı. Dosya bozuk olabilir.');
+  }
+}
+
+/** 'yok': şifresiz, 'acilis': açmak için şifre gerekir, 'kisit': açılır ama şifreli/kısıtlı */
+export function sifreDurumu(kaynak) {
+  const doc = hamAc(kaynak);
+  try {
+    if (doc.needsPassword()) return 'acilis';
+    return sifreliMi(doc) ? 'kisit' : 'yok';
+  } finally { doc.destroy(); }
+}
+
+/** AES-256; sahip şifresi açılış şifresiyle aynıdır. Çıktı geri açılıp denenmeden verilmez. */
+export function sifrele(doc, sifre) {
+  const s = sifreHazirla(sifre);
+  if (sifreliMi(doc)) throw new PdfHatasi('Bu PDF zaten şifreli; yeniden şifrelenemez.', 'sifreli');
+  return gizliYap(() => {
+    const n = doc.countPages();
+    const veri = kaydet(doc, {
+      garbage: 3, compress: true, 'compress-images': true, 'compress-fonts': true,
+      encrypt: 'aes-256', 'user-password': s, 'owner-password': s, permissions: -1,
+    });
+    const d = hamAc(veri);
+    try {
+      if (!d.needsPassword() || !d.authenticatePassword(s) || d.countPages() !== n) {
+        throw new PdfHatasi('Şifreli dosya doğrulanamadı; kaydedilmedi.');
+      }
+    } finally { d.destroy(); }
+    return veri;
+  });
+}
+
+/** Yalnız verilen tek şifre denenir. İzin kısıtı varsa sahip şifresi gerekir. */
+export function sifreKaldir(kaynak, sifre) {
+  if (!sifre) throw new PdfHatasi('Dosyanın şifresini yazın.', 'sifre');
+  const doc = hamAc(kaynak);
+  try {
+    if (!sifreliMi(doc) && !doc.needsPassword()) throw new PdfHatasi('Bu PDF şifreli değil; kaldırılacak bir şifre yok.', 'sifresiz');
+    return gizliYap(() => {
+      const yetki = doc.authenticatePassword(sifre) || doc.authenticatePassword(sifre.normalize('NFC'));
+      if (!yetki) throw new PdfHatasi('Şifre yanlış.', 'sifre');
+      if (!(yetki & 4) && kisitliMi(doc)) {
+        throw new PdfHatasi('Bu şifre dosyayı açar, ama belgede kısıtlama var. Kaldırmak için belgenin sahip (izin) şifresi gerekir.', 'sifre');
+      }
+      const n = doc.countPages();
+      const veri = kaydet(doc, `${KAYIT},decrypt`);
+      const d = hamAc(veri);
+      try {
+        if (d.needsPassword() || sifreliMi(d) || d.countPages() !== n) throw new PdfHatasi('Şifresiz dosya doğrulanamadı; kaydedilmedi.');
+      } finally { d.destroy(); }
+      return veri;
+    });
+  } finally { doc.destroy(); }
+}
+
+// ---------------------------------------------------------------------------
+// Metin tanıma (OCR): sayfa görüntüsü ve görünmez metin katmanı
+// ---------------------------------------------------------------------------
+const EN_AZ_HARF = 10; // daha azı "metni yok" sayılır (ör. yalnız sayfa numarası)
+
+export function metniVar(doc, no) {
+  const s = doc.loadPage(no);
+  const t = s.toStructuredText('');
+  try { return (t.asText().match(/[\p{L}\p{N}]/gu) || []).length >= EN_AZ_HARF; } finally {
+    t.destroy();
+    s.destroy();
+  }
+}
+
+/** Sayfanın gri tonlu görüntüsü (PGM). olcek: 1 pt kaç piksel. */
+export function ocrGoruntusu(doc, no, dpi = 300, enCok = 9.5e6) {
+  const s = doc.loadPage(no);
+  try {
+    const [x0, y0, x1, y1] = s.getBounds();
+    const o = Math.min(dpi / 72, Math.sqrt(enCok / ((x1 - x0) * (y1 - y0))));
+    const pm = s.toPixmap(M.scale(o, o), mupdf.ColorSpace.DeviceGray, false, true);
+    try {
+      const [w, h, adim] = [pm.getWidth(), pm.getHeight(), pm.getStride()];
+      const bas = new TextEncoder().encode(`P5\n${w} ${h}\n255\n`);
+      const pgm = new Uint8Array(bas.length + w * h);
+      pgm.set(bas);
+      const p = pm.getPixels();
+      for (let y = 0; y < h; y += 1) pgm.set(p.subarray(y * adim, y * adim + w), bas.length + y * w);
+      return { pgm, w, h, olcek: o };
+    } finally { pm.destroy(); }
+  } finally { s.destroy(); }
+}
+
+/**
+ * sayfalar: [{ no (0 tabanlı), olcek, kelimeler: [{ m, x0, x1, taban: [x0,y0,x1,y1], satir, son }] }]
+ * Koordinatlar görüntü pikselidir. Görünüm değişmez; metin aranabilir ve kopyalanabilir olur.
+ */
+export function metinKatmani(doc, sayfalar) {
+  const f = yaziTipi();
+  const font = doc.addFont(f);
+  for (const { no, olcek, kelimeler } of sayfalar) {
+    const satirlar = [];
+    for (const k of kelimeler) {
+      const gl = [];
+      for (const c of k.m.normalize('NFC')) {
+        const g = f.encodeCharacter(c.codePointAt(0));
+        if (g) gl.push({ g, en: f.advanceGlyph(g) });
+      }
+      const en = gl.reduce((t, x) => t + x.en, 0);
+      if (!en) continue;
+      if (!k.son) gl.push({ g: f.encodeCharacter(32) });
+      satirlar.push({ k, gl, en });
+    }
+    if (!satirlar.length) continue;
+    ustuneKoy(doc, no, (w, h, matris) => {
+      const ic = satirlar.map(({ k, gl, en }) => {
+        const [a, b, c, d] = k.taban.map((x) => x / olcek);
+        const boy = Math.min(300, Math.max(2, k.satir / 0.926 / olcek)); // harf üstü + altı ≈ 0,926 em
+        const t = Math.atan2(b - d, c - a);
+        const genis = (k.x1 - k.x0) / olcek / Math.cos(t);
+        const m = [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), k.x0 / olcek, h - b];
+        return `/F ${s4(boy)} Tf ${s4((100 * genis) / (en * boy))} Tz ${m.map(s4).join(' ')} Tm <${onalti(gl)}> Tj`;
+      });
+      return formEkle(doc, [0, 0, w, h], `BT 3 Tr\n${ic.join('\n')}\nET`, { Font: { F: font } }, { Matrix: matris });
+    });
+  }
+  return kaydet(doc);
 }
 
 // ---------------------------------------------------------------------------

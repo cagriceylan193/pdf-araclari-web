@@ -1,4 +1,5 @@
 """Test girdilerini üretir (PyMuPDF + Pillow). Kullanım: python ornekler.py <klasör>"""
+import io
 import os
 import sys
 
@@ -82,6 +83,43 @@ for i in range(300):
     p = d.new_page()
     p.insert_text((72, 90), f"S{i + 1}", fontsize=40)
 d.save(y("uzun.pdf"))
+
+# Küçültme: 600 dpi fotoğraf benzeri resimler, saydam resim, metin ve çizim
+def foto(w, h, tohum):
+    k = Image.effect_noise((w // 16, h // 16), 60 + tohum).resize((w, h), Image.BICUBIC)
+    return Image.merge("RGB", (k, k.transpose(Image.Transpose.FLIP_LEFT_RIGHT), k.transpose(Image.Transpose.FLIP_TOP_BOTTOM)))
+d = pymupdf.open()
+def bayt(im, tur, **a):
+    b = io.BytesIO(); im.save(b, tur, **a); return b.getvalue()
+p = d.new_page()
+p.insert_text((72, 60), "Kucultme denemesi: metin aynen kalir", fontsize=14)
+p.insert_image((72, 100, 372, 300), stream=bayt(foto(2400, 1600, 1), "JPEG", quality=95))
+p.insert_image((72, 320, 372, 520), stream=bayt(foto(1200, 800, 2), "PNG"))
+s = foto(1200, 1200, 3).convert("RGBA")
+m = Image.new("L", s.size, 0); ImageDraw.Draw(m).ellipse([0, 0, 1199, 1199], fill=255); s.putalpha(m)
+p.insert_image((390, 100, 540, 250), stream=bayt(s, "PNG"))
+p.insert_image((390, 320, 540, 420), stream=bayt(foto(1500, 1000, 4).convert("CMYK"), "JPEG", quality=95))
+p.draw_line((72, 560), (520, 600), color=(1, 0, 0), width=2)
+p2 = d.new_page(); p2.insert_text((72, 60), "Ikinci sayfa", fontsize=14)
+p2.insert_image((72, 100, 472, 366), stream=bayt(foto(2400, 1600, 1).convert("L"), "JPEG", quality=95), rotate=90)
+d.save(y("fotolu.pdf"))
+z = pymupdf.open(y("fotolu.pdf")); z.rewrite_images(dpi_threshold=100, dpi_target=72, quality=30); z.save(y("sikisik.pdf"), garbage=4, deflate=True, use_objstms=1)
+
+# OCR: taranmış (yalnız resim) sayfalar; düz, döndürülmüş, kırpılmış. 4. sayfanın metni zaten var.
+TARAMA = ["Işık hızı yaklaşık 300.000 km/s'dir.", "Öğrenciler ölçüm sonuçlarını deftere yazdı.", "The brown fox jumps over the lazy dog.", "Çarpışma öncesi ve sonrası momentum korunur."]
+yazi = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fonts", "NotoSans-PDF.ttf")
+t = pymupdf.open(); p = t.new_page()
+for i, satir in enumerate(TARAMA):
+    p.insert_text((72, 100 + 48 * i), satir, fontsize=16, fontname="N", fontfile=yazi)
+g = p.get_pixmap(dpi=200, colorspace="gray")
+d = pymupdf.open()
+for i in range(3):  # 2. sayfa: yan taranmış, /Rotate 90 ile düzgün görünür
+    p = d.new_page(width=842, height=595) if i == 1 else d.new_page()
+    p.insert_image(p.rect, stream=g.tobytes("jpeg", jpg_quality=85), rotate=90 if i == 1 else 0)
+d[1].set_rotation(90)
+d[2].set_cropbox(pymupdf.Rect(40, 60, 555, 400))
+p = d.new_page(); p.insert_text((72, 100), "Bu sayfanin metni zaten var", fontsize=16)
+d.save(y("tarama.pdf"))
 
 # Resimler: sol üst kırmızı, sağ üst yeşil, sol alt mavi, sağ alt sarı (doğru yönde)
 def dortlu(w, h):

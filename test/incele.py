@@ -39,4 +39,19 @@ elif is_ == "ornekle":
 elif is_ == "ara":  # tüm nesne ve akışlarda düz metin arar
     ham = b"".join(d.xref_object(x).encode("utf8", "replace") + (d.xref_stream(x) or b"") for x in range(1, d.xref_length())) + open(yol, "rb").read()
     s = {e: (e.encode() in ham or e.encode().hex().encode() in ham.lower()) for e in ek}
+elif is_ == "resimler":
+    s = []
+    for p in d:
+        for r in p.get_image_info(xrefs=True):
+            x = d.extract_image(r["xref"])
+            s.append([p.number + 1, r["width"], r["height"], x["ext"], [round(v) for v in r["bbox"]], x["smask"] > 0])
+elif is_ == "fark":  # iki PDF'in sayfa görüntüleri arasındaki en büyük ortalama fark (0-255)
+    e = pymupdf.open(ek[0])
+    s = max(sum(abs(a - b) for a, b in zip(pm(p).samples, pm(q).samples)) / len(pm(p).samples) for p, q in zip(d, e))
+elif is_ == "sifre":  # sifre x.pdf parola... : PyMuPDF ve pypdf ile bağımsız deneme
+    import pypdf
+    r = pypdf.PdfReader(yol)
+    o = r.trailer["/Encrypt"].get_object() if r.is_encrypted else {}
+    s = {"gerekli": bool(d.needs_pass), "yontem": (d.metadata or {}).get("encryption"), "V": o.get("/V"), "R": o.get("/R"), "uz": o.get("/Length"),
+         "sonuc": [[bool(pymupdf.open(yol).authenticate(p)), int(pypdf.PdfReader(yol).decrypt(p)) > 0] for p in ek]}
 print(json.dumps(s))

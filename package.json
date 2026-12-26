@@ -8,7 +8,8 @@
   "scripts": {
     "basla": "node tools/sunucu.js",
     "surum": "node tools/surum.js",
-    "test": "node --test \"test/birim/*.test.js\"",
+    "pretest": "node test/hazirla.js",
+    "test": "node --test --test-timeout=300000 \"test/birim/*.test.js\"",
     "test:e2e": "playwright test",
     "test:hepsi": "node tools/surum.js --denetle && npm test && npm run test:e2e"
   },
