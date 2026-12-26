@@ -113,7 +113,7 @@ export function kesKur() {
     ifade.setAttribute('aria-invalid', String(!!ifadeHatasi));
     kaydetBtn.disabled = !sira.length;
     kaydetYazi.textContent = sira.length ? `${sira.length} sayfayı kaydet` : 'Sayfa seçin';
-    bilgi.textContent = `${belge.sayfa} sayfa · ${boyutYaz(belge.boyut)}${sira.length ? ` · ${sira.length} seçili` : ''}`;
+    bilgi.textContent = `${sira.length ? `${sira.length} seçili · ` : ''}${belge.sayfa} sayfa · ${boyutYaz(belge.boyut)}`;
     if (izgara.aralikBas === undefined) izgara.ipucu.textContent = izgara.s.ipucu;
   }
 

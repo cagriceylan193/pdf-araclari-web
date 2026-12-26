@@ -1,6 +1,6 @@
 // Çevrimdışı çalışma. Dosya listesi ve sürüm tools/surum.js ile üretilir; elle değiştirmeyin.
 /* URETILEN-BAS */
-const SURUM = '1.0.0-f870f2ef';
+const SURUM = '1.0.0-6803ebb0';
 const DOSYALAR = [
   './',
   'LICENSE',

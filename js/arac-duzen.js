@@ -17,7 +17,7 @@ export function duzenKur() {
     ciz: (o, en) => motor.istek('goruntu', { belge: kimlik(belgeler.get(o.belge)), sayfa: o.sayfa, en }),
     oran: (o) => o.oran,
     altyazi: (o) => ({ alt: `${kok(belgeler.get(o.belge).ad)} · s. ${o.sayfa}` }),
-    ozet: (o, n) => [`${o.length} sayfa · ${new Set(o.map((x) => x.belge)).size} dosya`, n ? `${n} seçili` : 'Seçim yok'],
+    ozet: (o, n) => [`${o.length} sayfa`, `${new Set(o.map((x) => x.belge)).size} dosya${n ? ` · ${n} seçili` : ''}`],
     degisti: () => tazele(),
   });
   duzen.kok.hidden = true;

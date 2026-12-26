@@ -17,9 +17,9 @@ export function el(ad, ozellik = {}, ...cocuk) {
   return e;
 }
 
-/** İkonlu düğme. Yazı dar görünümde gizlenebilsin diye ayrı öğededir; adı hep okunur. */
+/** İkonlu düğme. Yazısı dar görünümde yalnız gözden gizlenir; ekran okuyucu yine okur. */
 export function dugme(ad, ikonAdi, onclick, sinif = '') {
-  return el(`button.btn${sinif ? `.${sinif.split(' ').join('.')}` : ''}`, { type: 'button', onclick, 'aria-label': ad }, ikonAdi && ikon(ikonAdi), el('span.yazi', {}, ad));
+  return el(`button.btn${sinif ? `.${sinif.split(' ').join('.')}` : ''}`, { type: 'button', onclick }, ikonAdi && ikon(ikonAdi), el('span.yazi', {}, ad));
 }
 export function simgeDugme(ad, ikonAdi, onclick) {
   return el('button.btn.simge', { type: 'button', onclick, 'aria-label': ad, title: ad }, ikon(ikonAdi));

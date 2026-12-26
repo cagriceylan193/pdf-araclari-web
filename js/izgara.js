@@ -27,7 +27,7 @@ export class Izgara {
     this.gosterge = el('.birak-cizgi', { hidden: true });
     this.kaydir = el('.kaydir', {}, this.liste, this.gosterge);
     this.ipucu = el('p.ipucu', { role: 'status' }, secenek.ipucu);
-    this.aralikDugme = dugme('Aralık', 'aralik', () => this.aralikModu(this.aralikBas === undefined), 'dar-simge');
+    this.aralikDugme = dugme('Aralık', 'aralik', () => this.aralikModu(this.aralikBas === undefined));
     this.aralikDugme.setAttribute('aria-pressed', 'false');
     this.tumuDugme = dugme('Tümü', 'tumu', () => this.sec(this.ogeler.map((o) => o.id)), 'dar-simge');
     this.tumuDugme.setAttribute('aria-label', 'Tümünü seç');

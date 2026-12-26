@@ -117,6 +117,7 @@ document.getElementById('yan-alt').append(dugme('Hakkında ve lisans', null, () 
         el('li', {}, 'Noto Sans, The Noto Project Authors (SIL OFL 1.1): ', bag('fonts/OFL.txt', 'lisans')))),
     el('.dugmeler', {}, dugme('Kapat', null, () => d.close(), 'ana')));
   d.showModal();
+  d.querySelector('.ana').focus();
 }, 'yalin'));
 
 // ---- çevrimdışı ve güncelleme ----
@@ -125,6 +126,7 @@ window.addEventListener('beforeunload', (e) => { if (isVar()) e.preventDefault()
 
 if ('serviceWorker' in navigator) {
   let yenile = false;
+  let ilk = !navigator.serviceWorker.controller; // ilk kurulum güncelleme sayılmaz
   let cubuk = null;
   const sor = (bekleyen) => {
     if (cubuk) return;
@@ -141,10 +143,17 @@ if ('serviceWorker' in navigator) {
   // Yalnız kullanıcı isteyince yenilenir; açık iş kendiliğinden silinmez.
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (yenile) location.reload(); });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((k) => {
-    const izle = (w) => w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) sor(w); });
-    if (k.waiting && navigator.serviceWorker.controller) sor(k.waiting);
-    izle(k.installing);
-    k.addEventListener('updatefound', () => izle(k.installing));
+    const izle = (w) => {
+      if (!w) return;
+      const sayma = ilk;
+      ilk = false;
+      if (!sayma) w.addEventListener('statechange', () => { if (w.state === 'installed') sor(w); });
+    };
+    if (k.waiting && !ilk) sor(k.waiting);
+    if (k.active && !k.installing) ilk = false;
+    const goruldu = k.installing;
+    izle(goruldu);
+    k.addEventListener('updatefound', () => { if (k.installing !== goruldu) izle(k.installing); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) k.update().catch(() => {}); });
   }).catch((e) => console.warn('Çevrimdışı kullanım açılamadı:', e));
 }
