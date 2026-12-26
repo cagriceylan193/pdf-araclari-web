@@ -96,7 +96,7 @@ export function belgeBilgisi(doc) {
 // Çizim
 // ---------------------------------------------------------------------------
 /** Pixmap → ImageData düzeninde RGBA. */
-function pikseller(pm) {
+export function pikseller(pm) {
   const w = pm.getWidth();
   const h = pm.getHeight();
   const n = pm.getNumberOfComponents();
@@ -249,10 +249,10 @@ export function ustuneKoy(doc, no, formVer) {
   }
 }
 
-const s4 = (x) => (Math.round(x * 1e4) / 1e4).toString().replace(/e.*/, '');
+export const s4 = (x) => (Math.round(x * 1e4) / 1e4).toString().replace(/e.*/, '');
 const cm = (m) => `${m.map((x) => (Math.abs(x) < 1e-7 ? 0 : Number(x.toFixed(6)))).join(' ')} cm`;
 
-function formEkle(doc, kutu, icerik, kaynaklar, ek = {}) {
+export function formEkle(doc, kutu, icerik, kaynaklar, ek = {}) {
   return doc.addStream(icerik, {
     Type: 'XObject', Subtype: 'Form', BBox: kutu, Resources: kaynaklar, ...ek,
   });
@@ -270,7 +270,7 @@ export function glifler(metin) {
   return sonuc;
 }
 
-const onalti = (g) => g.map((x) => x.g.toString(16).padStart(4, '0')).join('');
+export const onalti = (g) => g.map((x) => x.g.toString(16).padStart(4, '0')).join('');
 
 /** Metnin gerçekten boyanan kutusu (1 punto için). Tam ortalama bunun üzerinden yapılır. */
 function murekkep(gl) {

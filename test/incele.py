@@ -39,6 +39,15 @@ elif is_ == "ornekle":
 elif is_ == "ara":  # tüm nesne ve akışlarda düz metin arar
     ham = b"".join(d.xref_object(x).encode("utf8", "replace") + (d.xref_stream(x) or b"") for x in range(1, d.xref_length())) + open(yol, "rb").read()
     s = {e: (e.encode() in ham or e.encode().hex().encode() in ham.lower()) for e in ek}
+elif is_ == "notlar":  # PyMuPDF ve pypdf'in gördüğü açıklamalar
+    import pypdf
+    r = pypdf.PdfReader(yol)
+    s = [{"mu": [[a.type[1], a.info["content"], [round(v, 1) for v in a.rect * p.rotation_matrix], bool(a.apn_bbox)] for a in p.annots()],
+          "pypdf": [str(x.get_object()["/Subtype"]) for x in q.get("/Annots", [])]} for p, q in zip(d, r.pages)]
+elif is_ == "nokta":  # nokta x.pdf sayfa x y ... : görünen sayfada piksel renkleri (4x)
+    n, *k = map(float, ek)
+    g = d[int(n)].get_pixmap(matrix=pymupdf.Matrix(4, 4), alpha=False)
+    s = [list(g.pixel(round(k[i] * 4), round(k[i + 1] * 4))) for i in range(0, len(k), 2)]
 elif is_ == "resimler":
     s = []
     for p in d:

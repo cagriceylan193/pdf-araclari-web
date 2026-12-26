@@ -1,6 +1,7 @@
 // PDF işlerini arayüzü dondurmadan yapan Web Worker.
 import * as c from './cekirdek.js';
 import { kucult } from './kucult.js';
+import * as nt from './not-pdf.js';
 import { Stream } from '../vendor/mupdf/mupdf.js';
 
 const yanit = await fetch(new URL('../fonts/NotoSans-PDF.ttf', import.meta.url));
@@ -95,6 +96,14 @@ const isler = {
   ocrYaz({ belge: b, sayfalar }) {
     const d = ac(b.dosya);
     try { return c.metinKatmani(d, sayfalar); } finally { d.destroy(); }
+  },
+  notlar: ({ belge: b, sayfa }) => nt.notlariOku(belge(b), sayfa),
+  notSayfasi: ({ belge: b, sayfa, gizli, olcek, bolge }) => nt.notSayfasi(belge(b), sayfa, gizli, olcek, bolge),
+  metinSec: ({ belge: b, sayfa, p, q }) => nt.metinSec(belge(b), sayfa, p, q),
+  yaziDenetle: ({ yazi }) => { for (const s of yazi.split('\n')) c.glifler(s); },
+  notKaydet({ belge: b, degisen, duz }, ilerleme) {
+    const d = ac(b.dosya);
+    try { return nt.notlariYaz(d, degisen, duz, ilerleme); } finally { d.destroy(); }
   },
   filigranKatmani: ({ w, h, ayar, en }) => c.filigranKatmani(w, h, ayar, en),
 };

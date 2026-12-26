@@ -1,6 +1,6 @@
 // Çevrimdışı çalışma. Dosya listesi ve sürüm tools/surum.js ile üretilir; elle değiştirmeyin.
 /* URETILEN-BAS */
-const SURUM = '1.0.0-74d0c4a2';
+const SURUM = '1.0.0-cbf6f2c5';
 const DOSYALAR = [
   './',
   'LICENSE',
@@ -31,6 +31,8 @@ const DOSYALAR = [
   'js/jpeg.js',
   'js/kucult.js',
   'js/motor.js',
+  'js/not-geometri.js',
+  'js/not-pdf.js',
   'js/ocr-isci.js',
   'js/ocr-oku.js',
   'js/resim-oku.js',
