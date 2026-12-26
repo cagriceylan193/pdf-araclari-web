@@ -166,9 +166,14 @@ export function notKur() {
       resimler.set(id, null);
       motor.istek('notResmi', { belge: kimlik(b), sayfa, indeks }).then((g) => {
         if (belge !== b) return;
-        const tuval = document.createElement('canvas');
-        tuvaleBas(tuval, g);
-        resimler.set(id, { tuval, kutu: g.kutu });
+        const boylar = [document.createElement('canvas')];
+        tuvaleBas(boylar[0], g);
+        for (let t = boylar[0]; boylar.length < 4 && Math.min(t.width, t.height) > 16; t = boylar.at(-1)) {
+          const y = el('canvas', { width: Math.ceil(t.width / 2), height: Math.ceil(t.height / 2) });
+          y.getContext('2d').drawImage(t, 0, 0, y.width, y.height);
+          boylar.push(y);
+        }
+        resimler.set(id, { boylar, kutu: g.kutu });
         gorunum.notDegisti(sayfa);
       }).catch((e) => { resimler.delete(id); hataBildir(e); });
     }
@@ -532,6 +537,8 @@ export function notKur() {
     belgeBirak(belge);
     belge = null;
     gorunum.temizle();
+    for (const r of resimler.values()) for (const t of r?.boylar || []) { t.width = 0; t.height = 0; }
+    resimler = new Map();
     tazele();
     await taslaklariGoster();
     return true;

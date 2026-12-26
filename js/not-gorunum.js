@@ -14,7 +14,7 @@ const y2 = (v) => Math.round(v * 100) / 100;
 
 /**
  * s: { sayfaCiz(no, gizli, olcek, bolge) → {w,h,piksel}, notlar(no) → [{id, not, ham}] (ham: PDF'in çizdiği),
- *   resim(id) → { tuval, kutu } | null: başka programın notunun özgün görünümü, gizli(no) → indeksler, ayar(arac) → {renk, kalinlik}, ekle(no, not), sil(ids, no), sec(id|null), degistir(id, not),
+ *   resim(id) → { boylar: [tuval, yarısı, …], kutu } | null: başka programın notunun özgün görünümü, gizli(no) → indeksler, ayar(arac) → {renk, kalinlik}, ekle(no, not), sil(ids, no), sec(id|null), degistir(id, not),
  *   dokun(arac, no, x, y), metinSec(no, p, q) → dörtlüler, kalemGeldi(), olcekDegisti(), sayfaDegisti(no), sayfaGorundu(no), hata(e) }
  */
 export class NotGorunum {
@@ -265,8 +265,9 @@ export class NotGorunum {
     const r = not.ozgun && this.s.resim(id);
     if (!r) { if (!not.ozgun || not.cizgi) notCiz(c, not); return; }
     const [a, b, x, y] = r.kutu;
-    c.imageSmoothingQuality = 'high'; // küçültünce ince yazı kopmasın
-    c.drawImage(r.tuval, a + not.ozgun[0], b + not.ozgun[1], x - a, y - b);
+    const px = (x - a) * c.getTransform().a;
+    const tuval = r.boylar.findLast((t) => t.width >= px) || r.boylar[0]; // çok küçültünce ince yazı kopuyor
+    c.drawImage(tuval, a + not.ozgun[0], b + not.ozgun[1], x - a, y - b);
   }
 
   /** Sayfanın notları değişti. tabanDa: PDF'in kendi çizdiği açıklamalar da değişti. */
