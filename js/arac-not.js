@@ -625,6 +625,15 @@ export function notKur() {
   return {
     kok: iskelet,
     dosyalar: (f) => pdfBul(f, ac),
+    /** Başka bölümden gelen PDF'i açar; açık belge varsa önce sorar. → açıldı mı */
+    async disaridan(dosya) {
+      if (belge) {
+        const soru = degisen.size ? `Not Al’da “${belge.ad}” açık. O belge kapanır, notlarınız taslak olarak saklanır.` : `Not Al’da “${belge.ad}” açık. O belge kapanır.`;
+        if (!await onay('Açık belge kapansın mı?', soru, 'Kapat ve aç') || !await kapat()) return false;
+      }
+      await ac(dosya);
+      return !!belge;
+    },
     isVar: () => !!belge && degisen.size > 0,
     gizlen: () => tamEkran(false),
     gorunur: () => { if (!belge) taslaklariGoster(); },

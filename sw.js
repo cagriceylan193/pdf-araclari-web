@@ -1,6 +1,6 @@
 // Çevrimdışı çalışma. Dosya listesi ve sürüm tools/surum.js ile üretilir; elle değiştirmeyin.
 /* URETILEN-BAS */
-const SURUM = '1.0.0-f574feee';
+const SURUM = '1.0.0-8c0b074a';
 const DOSYALAR = [
   './',
   'LICENSE',
@@ -18,6 +18,7 @@ const DOSYALAR = [
   'js/arac-filigran.js',
   'js/arac-kes.js',
   'js/arac-kucult.js',
+  'js/arac-makale.js',
   'js/arac-not.js',
   'js/arac-ocr.js',
   'js/arac-resim.js',
@@ -31,6 +32,8 @@ const DOSYALAR = [
   'js/izgara.js',
   'js/jpeg.js',
   'js/kucult.js',
+  'js/makale-ag.js',
+  'js/makale-oku.js',
   'js/motor.js',
   'js/not-geometri.js',
   'js/not-gorunum.js',

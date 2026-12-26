@@ -525,3 +525,30 @@ progress::-moz-progress-bar { background: var(--vurgu-yazi); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---- makale getir ---- */
+.makale-kap { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 16px; }
+.makale-kap > * { flex: none; width: 100%; max-width: 880px; }
+.makale-giris textarea, .makale-giris input { padding: 10px 12px; resize: vertical; line-height: 1.4; }
+.makale-giris .satir .btn { min-width: 104px; }
+.makale-durum { flex: 1 1 200px; font-size: 14px; color: var(--yazi); overflow-wrap: anywhere; }
+textarea::placeholder { color: #9396a3; opacity: 1; }
+textarea[aria-invalid="true"] { border-color: var(--hata); }
+.makaleler { display: flex; flex-direction: column; gap: 12px; }
+.makale { gap: 8px; }
+.makale h2 { font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+.makale p { overflow-wrap: anywhere; }
+.makale-not { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+.makale-not .ikon { margin-top: 1px; color: var(--yazi2); }
+.makale-not.acik .ikon { color: var(--basari); }
+.makale-not.hatali .ikon { color: var(--hata); }
+.makale-dugme { gap: 8px; margin-top: 8px; }
+a.btn { text-decoration: none; color: var(--yazi); }
+a.btn.ana { color: #fff; }
+@media (max-width: 999px) {
+  .makale-kap { gap: 12px; padding: 8px calc(16px + var(--sag)) calc(16px + var(--alt)) calc(16px + var(--sol)); }
+  .makale-kap > * { margin-inline: auto; }
+}
+@media (max-width: 599px) {
+  .makale-dugme .btn { flex: 1 1 auto; }
+}

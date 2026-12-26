@@ -4,6 +4,7 @@ import { ikon } from './ikonlar.js';
 import { kesKur } from './arac-kes.js';
 import { duzenKur } from './arac-duzen.js';
 import { notKur } from './arac-not.js';
+import { makaleKur } from './arac-makale.js';
 import { resimKur } from './arac-resim.js';
 import { ocrKurulum } from './arac-ocr.js';
 import { kucultKur } from './arac-kucult.js';
@@ -20,6 +21,7 @@ const GRUPLAR = [
   ]],
   ['Not', [
     { id: 'not', ad: 'Not Al', ikon: 'kalem', kur: notKur },
+    { id: 'makale', ad: 'Makale Getir', ikon: 'makale', kur: () => makaleKur({ notAl: notaVer }) },
   ]],
   ['Dönüştür', [
     { id: 'resim', ad: 'Resimden PDF', ikon: 'resim', kur: resimKur },
@@ -64,14 +66,23 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false
 matchMedia('(min-width: 1000px)').addEventListener('change', () => menu(false));
 
 // ---- gezinme ----
+function aracAl(a) {
+  if (!kurulu.has(a.id)) {
+    const k = a.kur();
+    k.kok.hidden = true;
+    kurulu.set(a.id, k);
+    ana.append(k.kok);
+  }
+  return kurulu.get(a.id);
+}
+/** İndirilen makaleyi Not Al'da açar; kullanıcı vazgeçerse bulunduğu bölümde kalır. */
+async function notaVer(dosya) {
+  if (await aracAl(ARACLAR.find((a) => a.id === 'not')).disaridan(dosya)) location.hash = 'not';
+}
 function goster(id, odakla = true) {
   const arac = ARACLAR.find((a) => a.id === id) || ARACLAR[0];
   if (etkin?.id === arac.id) return;
-  if (!kurulu.has(arac.id)) {
-    const k = arac.kur();
-    kurulu.set(arac.id, k);
-    ana.append(k.kok);
-  }
+  aracAl(arac);
   etkin?.arac.kok.cekmece?.(false);
   etkin?.arac.gizlen?.();
   for (const [i, k] of kurulu) k.kok.hidden = i !== arac.id;
@@ -118,7 +129,8 @@ document.getElementById('yan-alt').append(dugme('Hakkında ve lisans', null, () 
   menu(false);
   const d = pencere('hakkinda', 'PDF Araçları hakkında',
     el('.icerik', { tabIndex: 0 },
-      el('p', {}, `Sürüm ${SURUM}. Dosyalarınız hiçbir yere gönderilmez; bütün işlemler bu cihazda yapılır. İnternet yalnız uygulamanın kendisini ilk kez yüklemek ve güncellemek için gerekir.`),
+      el('p', {}, `Sürüm ${SURUM}. Dosyalarınız hiçbir yere gönderilmez; bütün işlemler bu cihazda yapılır. İnternet, uygulamanın kendisini yüklemek ve güncellemek için gerekir.`),
+      el('p', {}, 'Tek istisna Makale Getir bölümüdür: orada “Bul”a basınca yazdığınız DOI ya da arXiv numarası Crossref, OpenAlex, DataCite ve Semantic Scholar’a sorulur, PDF arXiv’den iner. Ad, e-posta ya da dosya gönderilmez; bu siteler her site gibi IP adresinizi görür.'),
       el('h3', {}, 'Lisans'),
       el('p', {}, 'Bu uygulama özgür yazılımdır ve GNU Affero Genel Kamu Lisansı (AGPL) 3 ya da sonraki sürümüyle dağıtılır. Garantisi yoktur. Kaynak kodunu alabilir, değiştirebilir ve aynı lisansla dağıtabilirsiniz.'),
       el('p', {}, bag(KAYNAK, 'Kaynak kod'), ' · ', bag('LICENSE', 'Lisans metni')),

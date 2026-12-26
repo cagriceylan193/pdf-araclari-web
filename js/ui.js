@@ -158,10 +158,10 @@ const dokunmatik = () => navigator.maxTouchPoints > 1;
 
 /**
  * Biten dosyaları gösterir. Paylaşım sayfası yalnız kullanıcı dokunuşuyla açılabildiği için
- * kaydetme ayrı adımdır. dosyalar: [{ ad, veri }]
+ * kaydetme ayrı adımdır. dosyalar: [{ ad, veri, tur (yoksa PDF) }]
  */
 export function sonucGoster({ baslik = 'PDF hazır', dosyalar, aciklama, ozet, zipAdi }) {
-  const f = dosyalar.map(({ ad, veri }) => new File([veri], ad, { type: 'application/pdf' }));
+  const f = dosyalar.map(({ ad, veri, tur }) => new File([veri], ad, { type: tur || 'application/pdf' }));
   dosyalar.length = 0;
   const toplam = f.reduce((t, x) => t + x.size, 0);
   const durum = el('p.durum', { role: 'status' });
