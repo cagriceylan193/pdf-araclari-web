@@ -456,7 +456,10 @@ export function notKur() {
     taslakKutu.hidden = !l.length;
     taslakListe.replaceChildren(...l.map((t) => {
       const tarih = new Date(t.tarih).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-      const surdur = dugme('Sürdür', null, () => surdurTaslak(t.id).catch(hataBildir));
+      const surdur = dugme('Sürdür', null, () => {
+        surdur.disabled = true; // çift dokunuş kendi kilidimize takılmasın
+        surdurTaslak(t.id).catch(hataBildir).finally(() => { surdur.disabled = false; });
+      });
       surdur.setAttribute('aria-label', `${t.ad} taslağını sürdür`);
       const sil = simgeDugme(`${t.ad} taslağını sil`, 'cop', async () => {
         if (!await onay('Taslak silinsin mi?', `“${t.ad}” üzerindeki ${t.adet} değişiklik bu cihazdan silinir. Asıl PDF dosyanız etkilenmez.`, 'Sil', true)) return;
@@ -511,7 +514,7 @@ export function notKur() {
       [geriL, ileriL, silinen, sayac, seciliId] = [[], [], [], k?.sayac || 0, null];
       taslakYazi = t?.birak ? TASLAK_YAZI.kayitli : '';
       yazici = new taslak.Yazici({
-        id, birak, dosya, surum: t?.birak ? k.surum : 0, durum: taslakDurumu,
+        id, birak, dosya, surum: t?.birak ? k.surum || 0 : 0, durum: taslakDurumu,
         kur: () => ({ ad: yeni.ad, boyut: yeni.boyut, degistirme: dosya.lastModified, sayfa: yeni.sayfa, konum: gorunum.sonNo ?? 0, sayac, kopya: k?.kopya || (!!t && !t.birak), degisen: [...degisen] }),
       });
       if ([...degisen.values()].some((k) => k.not?.tur === 'metin')) await yaziTipiYukle();

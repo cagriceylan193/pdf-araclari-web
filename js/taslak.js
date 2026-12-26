@@ -32,8 +32,12 @@ function ac() {
   return acilan;
 }
 async function islem(depolar, tur, f) {
-  const db = await ac();
-  const t = db.transaction(depolar, tur);
+  let t;
+  try { t = (await ac()).transaction(depolar, tur); } catch (e) {
+    if (e?.name !== 'InvalidStateError') throw e;
+    acilan = null; // bağlantı haber verilmeden kapanmış; bir kez yeniden açılır
+    t = (await ac()).transaction(depolar, tur);
+  }
   const bitti = new Promise((coz, ret) => {
     t.oncomplete = coz;
     t.onerror = () => ret(t.error);
@@ -53,7 +57,7 @@ async function islem(depolar, tur, f) {
 async function kaydiYaz(kayit, dosya) {
   const dene = (icerik) => islem(['taslak', 'dosya'], 'readwrite', async (t, d) => {
     const [eski, dosyaVar] = await Promise.all([soz(t.get(kayit.id)), soz(d.getKey(kayit.id))]);
-    if (eski && eski.surum !== kayit.surum - 1) throw new Cakisma('taslak başka sekmede değişti');
+    if (eski && (eski.surum || 0) !== kayit.surum - 1) throw new Cakisma('taslak başka sekmede değişti');
     await Promise.all([dosyaVar === undefined && soz(d.put(icerik, kayit.id)), soz(t.put(kayit))]);
   });
   try { await dene(dosya); } catch (e) {
@@ -69,11 +73,15 @@ export async function oku(id) {
   const [kayit, d] = await islem(['taslak', 'dosya'], 'readonly', (t, s) => Promise.all([soz(t.get(id)), soz(s.get(id))]));
   return { kayit: kayit || null, dosya: d ? (d.veri ? new File([d.veri], d.ad, { type: 'application/pdf' }) : d) : null };
 }
-/** surum verilirse yalnız kayıt o sürümdeyse siler. */
-export const sil = (id, surum) => islem(['taslak', 'dosya'], 'readwrite', async (t, d) => {
-  if (surum !== undefined && ((await soz(t.get(id)))?.surum ?? surum) !== surum) return;
-  await Promise.all([soz(t.delete(id)), soz(d.delete(id))]);
-});
+/** Taslağı kapanış yedeğiyle birlikte siler. surum verilirse yalnız kayıt o sürümdeyse. */
+export async function sil(id, surum) {
+  const silindi = await islem(['taslak', 'dosya'], 'readwrite', async (t, d) => {
+    if (surum !== undefined && ((await soz(t.get(id)))?.surum ?? surum) !== surum) return false;
+    await Promise.all([soz(t.delete(id)), soz(d.delete(id))]);
+    return true;
+  });
+  if (silindi) acilSil(id);
+}
 
 // ---- kilit ----
 /** Kilidi alır; bırakma işlevini ya da (başkasındaysa) null verir. bekle: ms, yeni kapanan sekme için. */
@@ -200,7 +208,7 @@ export class Yazici {
   async kapat() {
     if (this.zaman || this.kirli.size || this.yazan) await this.yaz();
     clearTimeout(this.zaman);
-    try { if (!this.kur().degisen.length) { await sil(this.id, this.surum); acilSil(this.id); } } catch (e) { console.warn('Taslak silinemedi:', e); }
+    try { if (!this.kur().degisen.length) { await sil(this.id, this.surum); } } catch (e) { console.warn('Taslak silinemedi:', e); }
     this.birak();
   }
 }

@@ -15,7 +15,12 @@ export const test = temel.extend({
   sunucu: async ({}, kullan) => {
     girdiHazirla();
     const durum = { degistir: null };
-    const s = await sunucuAc(0, { degistir: (p, v) => durum.degistir?.(p, v) });
+    // WebKit 10080'e kadar bazı portları yasaklar (ör. 6566); işletim sistemi onlardan birini verebilir
+    let s;
+    do {
+      s?.close();
+      s = await sunucuAc(0, { degistir: (p, v) => durum.degistir?.(p, v) });
+    } while (s.address().port <= 10080);
     await kullan({ adres: `http://localhost:${s.address().port}${ALT}`, durum, kapat: () => new Promise((c) => { s.closeAllConnections(); s.close(c); }) });
     s.closeAllConnections();
     s.close();
