@@ -191,4 +191,11 @@ test('Makale: arama iptali, PDF olmayan yanıt, BibTeX dosyası', async ({ page,
   const m = fs.readFileSync(d.yol, 'utf8');
   expect(m.match(/^@article\{\w+,/gm)).toEqual(['@article{Ornek2021Birinci,', '@article{Ornek2021Birincia,']);
   expect(m).toContain('Birinci Makale \\& Devamı');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => { window.paylasilan = d.files.map((f) => [f.name, f.type]); } });
+  });
+  await page.getByRole('button', { name: 'BibTeX kaydet' }).click();
+  await page.locator('dialog.sonuc').getByRole('button', { name: /Paylaş/ }).first().click();
+  await expect.poll(() => page.evaluate(() => window.paylasilan)).toEqual([['makaleler.bib', 'text/plain']]);
 });

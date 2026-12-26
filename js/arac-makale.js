@@ -34,7 +34,7 @@ export function makaleKur({ notAl }) {
     el('section.kutu.makale-giris', {},
       alan('DOI ya da arXiv numarası', girdi, el('p.not', {}, 'Birden çok makale için araya boşluk, virgül ya da yeni satır koyun. doi.org ve arXiv bağlantıları da olur.')),
       el('.satir', {}, bulB, iptalB, durum),
-      el('p.not', {}, '“Bul”a basınca yalnız bu numaralar Crossref, OpenAlex, DataCite ve Semantic Scholar’a gönderilir. Dosyalarınız ve notlarınız cihazdan çıkmaz.')),
+      el('p.not', {}, '“Bul”a basınca yalnız bu numaralar Crossref, OpenAlex, DataCite ve Semantic Scholar’a gönderilir; PDF arXiv’den iner. Dosyalarınız ve notlarınız cihazdan çıkmaz.')),
     sonuclar));
   const bibKopya = dugme('BibTeX kopyala', 'kopya', () => kopyala(hepsiBib()));
   const bibKaydet = dugme('BibTeX kaydet', 'indir', () => {
