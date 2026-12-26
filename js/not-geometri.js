@@ -173,6 +173,20 @@ const uzaklik = (x, y, a, b) => {
   return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
 };
 
+/** Noktanın dörtlüye uzaklığı; içindeyse 0. Metin dönük, köşe sırası farklı olabilir: dört köşenin dış sınırına bakılır. */
+function dortluUzakligi(q, x, y) {
+  const k = [0, 2, 4, 6].map((i) => [q[i], q[i + 1]]);
+  const yon = (a, b) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+  let en = Infinity;
+  for (let d = 0; d < 4; d += 1) { // köşelerden biri dışta kalan dört üçgen
+    const [a, b, c] = k.filter((_, i) => i !== d);
+    const s = [yon(a, b), yon(b, c), yon(c, a)];
+    if (s.every((v) => v >= 0) || s.every((v) => v <= 0)) return 0;
+    en = Math.min(en, uzaklik(x, y, a, b), uzaklik(x, y, b, c), uzaklik(x, y, c, a));
+  }
+  return en;
+}
+
 /** (x, y) noktası r yakınlığında nota değiyor mu? */
 export function isabet(n, x, y, r) {
   const k = notKutusu(n);
@@ -182,7 +196,7 @@ export function isabet(n, x, y, r) {
     const e = r + n.kalinlik / 2;
     return n.cizgi.some((c) => c.some((p, i) => uzaklik(x, y, c[Math.max(0, i - 1)], p) <= e));
   }
-  return n.dortlu.some((q) => x >= Math.min(q[0], q[4]) - r && x <= Math.max(q[2], q[6]) + r && y >= Math.min(q[1], q[3]) - r && y <= Math.max(q[5], q[7]) + r);
+  return n.dortlu.some((q) => dortluUzakligi(q, x, y) <= r);
 }
 
 /** Notu (dx, dy) kadar kaydırılmış kopya olarak verir. */
