@@ -18,16 +18,24 @@ const oku = (d) => {
   return metinMi(d) && !d.startsWith('vendor/') ? Buffer.from(v.toString('utf8').replace(/\r\n/g, '\n')) : v;
 };
 
-const dosyalar = [...TEKLER, ...KLASORLER.flatMap(gez)].filter((d) => d !== 'js/surum.js').sort();
+const hepsi = [...TEKLER, ...KLASORLER.flatMap(gez)].filter((d) => d !== 'js/surum.js').sort();
+// Büyük OCR dosyaları kurulumda inmez; ilk kullanımda ayrı önbelleğe girer ve yeni sürümlerde yeniden inmez.
+const ekMi = (d) => /^vendor\/tesseract\/.+\.(js|wasm|traineddata)$/.test(d);
+const dosyalar = hepsi.filter((d) => !ekMi(d));
+const ekler = hepsi.filter(ekMi);
+const ekOzet = createHash('sha256');
+for (const d of ekler) ekOzet.update(d).update(fs.readFileSync(path.join(KOK, d)));
+const ekSurum = ekOzet.digest('hex').slice(0, 8);
 const ozet = createHash('sha256');
 for (const d of dosyalar) ozet.update(d).update(oku(d));
+ozet.update(ekSurum);
 const surum = `${paket.version}-${ozet.digest('hex').slice(0, 8)}`;
 
 const surumJs = `// tools/surum.js üretir\nexport const SURUM = '${surum}';\n`;
 const swYol = path.join(KOK, 'sw.js');
 const sw = fs.readFileSync(swYol, 'utf8').replace(/\r\n/g, '\n');
 const liste = ['./', ...dosyalar, 'js/surum.js'].map((d) => `  '${d}',`).join('\n');
-const yeni = sw.replace(/\/\* URETILEN-BAS \*\/[\s\S]*\/\* URETILEN-SON \*\//, `/* URETILEN-BAS */\nconst SURUM = '${surum}';\nconst DOSYALAR = [\n${liste}\n];\n/* URETILEN-SON */`);
+const yeni = sw.replace(/\/\* URETILEN-BAS \*\/[\s\S]*\/\* URETILEN-SON \*\//, `/* URETILEN-BAS */\nconst SURUM = '${surum}';\nconst DOSYALAR = [\n${liste}\n];\nconst EK = 'ek-${ekSurum}';\nconst EKLER = [\n${ekler.map((d) => `  '${d}',`).join('\n')}\n];\n/* URETILEN-SON */`);
 const jsYol = path.join(KOK, 'js', 'surum.js');
 const eskiJs = fs.existsSync(jsYol) ? fs.readFileSync(jsYol, 'utf8').replace(/\r\n/g, '\n') : '';
 

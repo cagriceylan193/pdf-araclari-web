@@ -4,6 +4,9 @@ import { ikon } from './ikonlar.js';
 import { kesKur } from './arac-kes.js';
 import { duzenKur } from './arac-duzen.js';
 import { resimKur } from './arac-resim.js';
+import { ocrKurulum } from './arac-ocr.js';
+import { kucultKur } from './arac-kucult.js';
+import { sifreKur } from './arac-sifre.js';
 import { filigranKur } from './arac-filigran.js';
 import { SURUM } from './surum.js';
 
@@ -16,8 +19,11 @@ const GRUPLAR = [
   ]],
   ['Dönüştür', [
     { id: 'resim', ad: 'Resimden PDF', ikon: 'resim', kur: resimKur },
+    { id: 'ocr', ad: 'Metin Tanıma (OCR)', ikon: 'tara', kur: ocrKurulum },
+    { id: 'kucult', ad: 'Küçült', ikon: 'kucult', kur: kucultKur },
   ]],
   ['Koru', [
+    { id: 'sifre', ad: 'PDF Şifrele', ikon: 'kilit', kur: sifreKur },
     { id: 'filigran', ad: 'Filigran', ikon: 'damla', kur: filigranKur },
   ]],
 ];
@@ -114,6 +120,8 @@ document.getElementById('yan-alt').append(dugme('Hakkında ve lisans', null, () 
       el('h3', {}, 'Kullanılan bileşenler'),
       el('ul', { id: 'bilesenler' },
         el('li', {}, 'MuPDF.js 1.28.6, Artifex Software (AGPL 3): ', bag('https://github.com/ArtifexSoftware/mupdf', 'kaynak'), ', ', bag('vendor/mupdf/LICENSE.txt', 'lisans')),
+        el('li', {}, 'Tesseract 5 ve Leptonica, tesseract.js-core 6.1.2 derlemesi (Apache 2.0, BSD 2): ', bag('https://github.com/naptha/tesseract.js-core', 'kaynak'), ', ', bag('vendor/tesseract/LICENSE.txt', 'lisans')),
+        el('li', {}, 'Türkçe ve İngilizce dil verisi, tesseract-ocr/tessdata_fast (Apache 2.0): ', bag('https://github.com/tesseract-ocr/tessdata_fast', 'kaynak'), ', ', bag('vendor/tesseract/LICENSE-tessdata.txt', 'lisans')),
         el('li', {}, 'Noto Sans, The Noto Project Authors (SIL OFL 1.1): ', bag('fonts/OFL.txt', 'lisans')))),
     el('.dugmeler', {}, dugme('Kapat', null, () => d.close(), 'ana')));
   d.showModal();

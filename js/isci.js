@@ -1,5 +1,6 @@
 // PDF işlerini arayüzü dondurmadan yapan Web Worker.
 import * as c from './cekirdek.js';
+import { kucult } from './kucult.js';
 import { Stream } from '../vendor/mupdf/mupdf.js';
 
 const yanit = await fetch(new URL('../fonts/NotoSans-PDF.ttf', import.meta.url));
@@ -79,10 +80,26 @@ const isler = {
     const d = ac(b.dosya);
     try { return c.filigranla(d, ayar, ilerleme); } finally { d.destroy(); }
   },
+  sifreBilgi({ belge: b }) {
+    const durum = c.sifreDurumu(akis(b.dosya));
+    return { durum, sayfa: durum === 'yok' ? c.belgeBilgisi(belge(b)).sayfa : 0 };
+  },
+  sifrele({ belge: b, sifre }) {
+    const d = ac(b.dosya);
+    try { return c.sifrele(d, sifre); } finally { d.destroy(); }
+  },
+  sifreKaldir: ({ belge: b, sifre }) => c.sifreKaldir(akis(b.dosya), sifre),
+  kucult: ({ belge: b, boyut, duzey }, ilerleme) => kucult(() => ac(b.dosya), boyut, duzey, ilerleme),
+  metinVar: ({ belge: b, bas, son }) => Array.from({ length: son - bas }, (_, i) => c.metniVar(belge(b), bas + i)),
+  ocrGoruntu: ({ belge: b, sayfa }) => c.ocrGoruntusu(belge(b), sayfa - 1),
+  ocrYaz({ belge: b, sayfalar }) {
+    const d = ac(b.dosya);
+    try { return c.metinKatmani(d, sayfalar); } finally { d.destroy(); }
+  },
   filigranKatmani: ({ w, h, ayar, en }) => c.filigranKatmani(w, h, ayar, en),
 };
 
-const tamponlar = (s) => (s instanceof Uint8Array ? [s.buffer] : Array.isArray(s) ? s.flatMap(tamponlar) : s?.piksel ? [s.piksel.buffer] : []);
+const tamponlar = (s) => (s instanceof Uint8Array ? [s.buffer] : Array.isArray(s) ? s.flatMap(tamponlar) : [s?.piksel, s?.pgm, s?.veri].flatMap((x) => (ArrayBuffer.isView(x) ? [x.buffer] : [])));
 
 function hataYaz(e) {
   if (e instanceof c.PdfHatasi) return { mesaj: e.message, tur: e.tur };

@@ -160,7 +160,7 @@ const dokunmatik = () => navigator.maxTouchPoints > 1;
  * Biten dosyaları gösterir. Paylaşım sayfası yalnız kullanıcı dokunuşuyla açılabildiği için
  * kaydetme ayrı adımdır. dosyalar: [{ ad, veri }]
  */
-export function sonucGoster({ baslik = 'PDF hazır', dosyalar, aciklama, zipAdi }) {
+export function sonucGoster({ baslik = 'PDF hazır', dosyalar, aciklama, ozet, zipAdi }) {
   const f = dosyalar.map(({ ad, veri }) => new File([veri], ad, { type: 'application/pdf' }));
   dosyalar.length = 0;
   const toplam = f.reduce((t, x) => t + x.size, 0);
@@ -194,7 +194,7 @@ export function sonucGoster({ baslik = 'PDF hazır', dosyalar, aciklama, zipAdi 
     baslik,
     el('.sonuc-ozet', {}, ikon('tamam', 28), el('div', {},
       el('b', {}, f.length === 1 ? f[0].name : `${f.length} dosya`),
-      el('span.soluk', {}, aciklama ? `${aciklama} · ${boyutYaz(toplam)}` : boyutYaz(toplam)))),
+      el('span.soluk', {}, ozet || (aciklama ? `${aciklama} · ${boyutYaz(toplam)}` : boyutYaz(toplam))))),
     f.length > 1 && el('ul.dosya-liste', { tabIndex: 0, 'aria-label': 'Dosyalar' }, f.map((x) => el('li', {}, el('span', {}, x.name), el('small', {}, boyutYaz(x.size))))),
     el('.dugmeler', {},
       dugme('Kapat', null, () => d.close()),

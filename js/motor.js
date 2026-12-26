@@ -11,15 +11,16 @@ export class Hata extends Error {
 export class Iptal extends Error {}
 
 class Motor {
-  constructor(yol) {
+  constructor(yol, tur) {
     this.yol = yol;
+    this.tur = tur;
     this.no = 0;
     this.bekleyen = new Map();
     this.isci = null;
   }
 
   baslat() {
-    const isci = new Worker(this.yol, { type: 'module' });
+    const isci = new Worker(this.yol, { type: this.tur });
     this.isci = isci;
     this.hazir = false;
     isci.onmessage = ({ data }) => {
@@ -78,7 +79,8 @@ class Motor {
   }
 }
 
-export const motor = new Motor(new URL('./isci.js', import.meta.url));
+export const motor = new Motor(new URL('./isci.js', import.meta.url), 'module');
+export const ocrMotor = new Motor(new URL('./ocr-isci.js', import.meta.url), 'classic');
 
 let belgeNo = 0;
 /** Seçilen PDF dosyasını açıp sayfa bilgisini okur. */
