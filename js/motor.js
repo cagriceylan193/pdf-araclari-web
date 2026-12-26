@@ -2,10 +2,11 @@
 // diğer istekler yeniden gönderilir (her istek kendi dosyasını taşır).
 
 export class Hata extends Error {
-  constructor({ mesaj, tur, ayrinti }) {
+  constructor({ mesaj, tur, ayrinti, ek }) {
     super(mesaj);
     this.tur = tur;
     this.ayrinti = ayrinti;
+    this.ek = ek;
   }
 }
 export class Iptal extends Error {}

@@ -42,6 +42,35 @@ w.field_name, w.field_type, w.rect, w.field_value = "ad", pymupdf.PDF_WIDGET_TYP
 d[0].add_widget(w)
 d.save(y("b.pdf"))
 
+# yabanci.pdf: başka programın notları. Düz ve 90° dönük sayfada aynı içerik; 3. sayfa 180° dönük metin.
+# sıra: yarı saydam çizgi, zeminli ve çerçeveli kutu, yazı tipimizde olmayan harfli kutu, kilitli çizgi, yorum, yoruma yanıt, sade kutu
+d = pymupdf.open()
+for don in (0, 90):
+    p = d.new_page(width=600, height=600)
+    a = p.add_ink_annot([[(60, 60), (160, 60), (160, 100)]])
+    a.set_border(width=10); a.set_colors(stroke=(1, 0, 0)); a.set_opacity(0.4); a.update(opacity=0.4)
+    a = p.add_freetext_annot((60, 140, 260, 180), "Zeminli kutu", fontsize=14, fill_color=(1, 1, 0.5), text_color=(0, 0, 1), border_width=3)
+    a = p.add_freetext_annot((60, 220, 260, 260), "Kanji 漢字", fontsize=14, fontname="Helv", text_color=(0, 0.5, 0))
+    d.xref_set_key(a.xref, "Contents", pymupdf.get_pdf_str("Kanji 漢字"))
+    a = p.add_ink_annot([[(60, 300), (260, 300)]])
+    a.set_border(width=6); a.set_colors(stroke=(0, 0, 1)); a.update(); a.set_flags(4 | 128)
+    a = p.add_text_annot((60, 340), "yorum")
+    b = p.add_text_annot((120, 340), "yanıt")
+    d.xref_set_key(b.xref, "IRT", f"{a.xref} 0 R")
+    a = p.add_freetext_annot((60, 400, 260, 440), "Sade kutu", fontsize=14, text_color=(1, 0, 0))
+    a.set_border(width=0); a.update(text_color=(1, 0, 0))
+    p.set_rotation(don)
+p = d.new_page(width=600, height=600)
+p.insert_text((400, 300), "TersYazi", fontsize=30, rotate=180)
+d.save(y("yabanci.pdf"))
+
+# ters.pdf: Decode [1 0] ile ters çevrilmiş büyük resim
+d = pymupdf.open(); p = d.new_page()
+im = Image.radial_gradient("L").resize((2000, 2000)); b = io.BytesIO(); im.save(b, "JPEG", quality=95)
+x = p.insert_image((72, 72, 372, 372), stream=b.getvalue())
+d.xref_set_key(x, "Decode", "[1 0]")
+d.save(y("ters.pdf"))
+
 # kirpik.pdf: kırpma x dönüş; son iki sayfada kapanmamış q / kaymış koordinat ve fazladan Q
 d = pymupdf.open()
 for r in (0, 90, 180, 270):

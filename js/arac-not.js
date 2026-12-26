@@ -2,7 +2,7 @@
 // Notlar PDF'e standart açıklama olarak yazılır; yarım iş bu cihazda taslak olarak saklanır.
 import {
   el, dugme, simgeDugme, alan, aracIskeleti, bosAlan, dosyaSec, kok, pdfAdi, pdfBul, yeniId,
-  pencere, onay, calistir, sonucGoster, hataBildir, bildir,
+  pencere, onay, calistir, sonucGoster, hataBildir, bildir, tuvaleBas,
 } from './ui.js';
 import { ikon } from './ikonlar.js';
 import { motor, belgeOku, belgeBirak, kimlik } from './motor.js';
@@ -44,7 +44,8 @@ const yaziTipiYukle = () => {
 const satirlaMetin = (n, en = n.kutu[2] - n.kutu[0]) => {
   const satirlar = satirla(n.yazi, en - 2 * IC, (s) => metinGenisligi(s, n.boy));
   const [x, y] = n.kutu;
-  return { ...n, satirlar, kutu: [x, y, x + en, y + 2 * IC + satirlar.length * SATIR * n.boy].map((v) => Math.round(v * 100) / 100) };
+  const { ozgun, ...kalan } = n; // artık kendi görünümümüzle yazılır
+  return { ...kalan, satirlar, kutu: [x, y, x + en, y + 2 * IC + satirlar.length * SATIR * n.boy].map((v) => Math.round(v * 100) / 100) };
 };
 
 function tercihOku() {
@@ -74,6 +75,7 @@ export function notKur() {
   let asil = new Map(); // id → { sayfa, indeks, not }: dosyadaki açıklamalar
   let degisen = new Map(); // id → { sayfa, indeks, not|null }
   let okunan = new Map(); // sayfa → Promise
+  let resimler = new Map(); // id → başka programın notunun özgün görünümü
   let geriL = [];
   let ileriL = [];
   let sayac = 0;
@@ -130,6 +132,7 @@ export function notKur() {
   function sec(id) {
     seciliId = id;
     const k = id && gecerli(id);
+    if (k?.not?.ozgun) ozgunResim(id); // taşırken hazır olsun
     gorunum.secim(k?.sayfa, id, k?.not);
     tazele();
   }
@@ -141,17 +144,35 @@ export function notKur() {
         if (belge !== b) return;
         for (const n of l) {
           const { indeks, ...not } = n;
-          asil.set(`e${no}-${indeks}`, { sayfa: no, indeks, not: not.tur === 'metin' ? satirlaMetin(not) : not });
+          asil.set(`e${no}-${indeks}`, { sayfa: no, indeks, not: not.tur === 'metin' && !not.ozgun ? satirlaMetin(not) : not });
         }
       }).catch((e) => { okunan.delete(no); hataBildir(e); }));
     }
     return okunan.get(no);
   }
 
+  /** Başka programın notunun özgün görünümü; ilk istekte yüklenir, gelince sayfa yeniden çizilir. */
+  function ozgunResim(id) {
+    if (!resimler.has(id)) {
+      const b = belge;
+      const { sayfa, indeks } = gecerli(id);
+      resimler.set(id, null);
+      motor.istek('notResmi', { belge: kimlik(b), sayfa, indeks }).then((g) => {
+        if (belge !== b) return;
+        const tuval = document.createElement('canvas');
+        tuvaleBas(tuval, g);
+        resimler.set(id, { tuval, kutu: g.kutu });
+        gorunum.notDegisti(sayfa);
+      }).catch((e) => { resimler.delete(id); hataBildir(e); });
+    }
+    return resimler.get(id);
+  }
+
   // ---- görüntüleyici ----
   const gorunum = new NotGorunum({
     sayfaCiz: (no, gizli, olcek, bolge) => motor.istek('notSayfasi', { belge: kimlik(belge), sayfa: no, gizli, olcek, bolge }),
     notlar: sayfaNotlari,
+    resim: ozgunResim,
     gizli: (no) => [...degisen.values()].filter((k) => k.sayfa === no && k.indeks !== null).map((k) => k.indeks),
     ayar: (a) => tercih.ayar[a],
     ekle,
@@ -166,7 +187,7 @@ export function notKur() {
       tazele();
     },
     sec: (no, id) => sec(id ?? null),
-    dokunuldu: (s) => { if (s?.not.yazi !== undefined) yaziDuzenle(s.id); },
+    dokunuldu: (s) => { if (s?.not.yazi !== undefined && !s.not.sabit) yaziDuzenle(s.id); },
     degistir: (id, not) => yap([kayitDegis(id, not)]),
     genislikVer: (n, en) => satirlaMetin(n, en),
     metinSec: (no, p, q) => motor.istek('metinSec', { belge: kimlik(belge), sayfa: no, p, q }),
@@ -331,8 +352,8 @@ export function notKur() {
     const a = not ? not.tur : gorunum.arac;
     if (tercih.ayar[a]) { Object.assign(tercih.ayar[a], d); tercihYaz(); }
     if (not) {
-      const y = { ...not, ...d };
-      yap([kayitDegis(seciliId, d.boy ? satirlaMetin(y) : y)]);
+      const { ozgun, ...y } = { ...not, ...d };
+      yap([kayitDegis(seciliId, y.tur === 'metin' ? satirlaMetin(y) : y)]);
     } else tazele();
   }
   function kaydirYaz() {
@@ -347,7 +368,7 @@ export function notKur() {
     const not = seciliId && gecerli(seciliId)?.not;
     const a = not ? not.tur : gorunum.arac;
     const deger = not || tercih.ayar[a] || {};
-    const palet = RENK[a];
+    const palet = !not?.sabit && RENK[a];
     renkler.hidden = !palet;
     if (palet) {
       if (paletTuru !== a) {
@@ -365,7 +386,7 @@ export function notKur() {
       ozelRenk.style.setProperty('--renk', hazir ? 'transparent' : deger.renk);
       renkGirdi.value = deger.renk;
     }
-    const k = KALIN[a];
+    const k = !not?.sabit && KALIN[a];
     kaydirKutu.hidden = !k;
     if (k) {
       const [ad_, etiket, min, max, adim] = k;
@@ -375,12 +396,13 @@ export function notKur() {
       kaydirici.setAttribute('aria-label', etiket);
       kaydirYaz();
     }
-    duzenleB.hidden = not?.yazi === undefined || !not;
+    duzenleB.hidden = not?.yazi === undefined || not.sabit === true;
     silB.hidden = !not;
     const parmakYok = !tercih.parmakCiz && !tercih.kalemVar && ['kalem', 'fosfor', 'silgi', 'vurgu', 'alti'].includes(a);
     const yardim = parmakYok ? 'Parmakla çizmek için “Parmakla çiz”i açın.' : IPUCU[a];
-    ipucu.hidden = !!not; // seçiliyken düzenle ve sil düğmeleri görünür
-    ipucu.replaceChildren(el('b', {}, AD[a]), yardim ? `. ${yardim}` : '');
+    ipucu.hidden = !!not && !not.sabit; // seçiliyken düzenle ve sil düğmeleri görünür
+    ipucu.classList.toggle('uzun', !!not?.sabit);
+    ipucu.replaceChildren(el('b', {}, AD[a]), not?.sabit ? '. Başka programda yapılmış; taşınır ve silinir, biçimi değişmez.' : yardim ? `. ${yardim}` : '');
   }
 
   let taslakYazi = '';
@@ -473,6 +495,7 @@ export function notKur() {
       asil = new Map();
       degisen = new Map(k?.degisen || []);
       okunan = new Map();
+      resimler = new Map();
       [geriL, ileriL, silinen, sayac, seciliId] = [[], [], [], k?.sayac || 0, null];
       taslakYazi = t?.birak ? TASLAK_YAZI.kayitli : '';
       yazici = new taslak.Yazici({

@@ -99,6 +99,7 @@ const isler = {
   },
   notlar: ({ belge: b, sayfa }) => nt.notlariOku(belge(b), sayfa),
   notSayfasi: ({ belge: b, sayfa, gizli, olcek, bolge }) => nt.notSayfasi(belge(b), sayfa, gizli, olcek, bolge),
+  notResmi: ({ belge: b, sayfa, indeks }) => nt.notResmi(belge(b), sayfa, indeks),
   metinSec: ({ belge: b, sayfa, p, q }) => nt.metinSec(belge(b), sayfa, p, q),
   yaziDenetle: ({ yazi }) => { for (const s of yazi.split('\n')) c.glifler(s); },
   notKaydet({ belge: b, degisen, duz }, ilerleme) {
@@ -111,7 +112,7 @@ const isler = {
 const tamponlar = (s) => (s instanceof Uint8Array ? [s.buffer] : Array.isArray(s) ? s.flatMap(tamponlar) : [s?.piksel, s?.pgm, s?.veri].flatMap((x) => (ArrayBuffer.isView(x) ? [x.buffer] : [])));
 
 function hataYaz(e) {
-  if (e instanceof c.PdfHatasi) return { mesaj: e.message, tur: e.tur };
+  if (e instanceof c.PdfHatasi) return { mesaj: e.message, tur: e.tur, ek: e.ek };
   if (e?.constructor?.name === 'SayfaHatasi') return { mesaj: e.message, tur: 'sayfa' };
   const m = String(e?.message || e);
   if (/memory|malloc|allocat|out of bounds/i.test(m)) {

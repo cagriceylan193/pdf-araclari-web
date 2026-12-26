@@ -120,3 +120,93 @@ test('geometri: sadeleştirme, satırlama, isabet', () => {
   assert.ok(isabet(k, 80, 44, 4) && !isabet(k, 80, 50, 1) && isabet(v, 50, 140, 0) && isabet(m, 41, 211, 0));
   assert.deepEqual(notKutusu(tasinmis(m, 5, 5)), [45, 215, 205, 265]);
 });
+
+// ---- başka programların notları (yabanci.pdf) ----
+// yazılan yer, dönük sayfada görünen koordinattır
+const yab = (no) => {
+  const d = ac('yabanci');
+  const l = notlariOku(d, no);
+  return { d, l, bul: (tur, sira = 0) => l.filter((n) => n.tur === tur)[sira] };
+};
+const degis = (sayfa, n, not) => ({ sayfa, indeks: n.indeks, not });
+const ayniBolge = (once, sonra, sayfa, [x0, y0, x1, y1], dx, dy) => {
+  const k = [];
+  for (let i = 0; i <= 24; i += 1) for (let j = 0; j <= 24; j += 1) k.push([x0 + ((x1 - x0) * i) / 24, y0 + ((y1 - y0) * j) / 24]);
+  const a = incele('nokta', once, sayfa, ...k.flat());
+  const b = incele('nokta', sonra, sayfa, ...k.flatMap(([x, y]) => [x + dx, y + dy]));
+  const kotu = a.map((r, i) => Math.max(...r.map((v, j) => Math.abs(v - b[i][j])))).filter((f) => f > 40).length;
+  assert.ok(kotu <= 8, `${kotu} nokta farklı`);
+  assert.ok(a.some((r) => !yakin(r, [255, 255, 255])), 'bölge boş olmamalı');
+};
+
+for (const [ad, tur, sira] of [['yarı saydam çizgi', 'kalem', 0], ['zeminli, çerçeveli metin kutusu', 'metin', 0], ['yazı tipimizde olmayan harfli kutu', 'metin', 1]]) {
+  test(`yabancı not: ${ad} taşınınca görünümü aynen kalır (düz ve dönük sayfa)`, () => {
+    for (const no of [0, 1]) {
+      const { d, bul } = yab(no);
+      const n = bul(tur, sira);
+      const k = notKutusu(n);
+      const [dx, dy] = no ? [-25, 30] : [30, 25];
+      const y = yaz('yab-tasi.pdf', notlariYaz(d, [degis(no, n, tasinmis(n, dx, dy))], false));
+      const asil = path.join(KOK, 'yerel', 'girdi', 'yabanci.pdf');
+      ayniBolge(asil, y, no, k, dx, dy);
+      const m = tasinmis(n, dx, dy);
+      const o = notlariOku(c.belgeAc(new Uint8Array(fs.readFileSync(y))), no).filter((v) => v.tur === tur)[sira];
+      assert.ok(notKutusu(o).every((v, i) => Math.abs(v - notKutusu(m)[i]) < 0.6), `yer ${notKutusu(o)} / ${notKutusu(m)}`);
+      // yeniden açıp geri taşımak asıl görünümü verir
+      const y2 = yaz('yab-geri.pdf', notlariYaz(c.belgeAc(new Uint8Array(fs.readFileSync(y))), [degis(no, o, tasinmis(o, -dx, -dy))], false));
+      assert.ok(incele('fark', asil, y2) < 0.05);
+    }
+  });
+}
+
+test('yabancı not: çizginin rengi değişince saydamlığı kalır', () => {
+  const { d, bul } = yab(0);
+  const { ozgun, ...n } = bul('kalem');
+  const y = yaz('yab-renk.pdf', notlariYaz(d, [degis(0, n, { ...n, renk: '#0000ff' })], false));
+  assert.ok(yakin(incele('nokta', y, 0, 110, 60)[0], [153, 153, 255], 6), `${incele('nokta', y, 0, 110, 60)}`);
+});
+
+test('yabancı not: biçimi güvenle yeniden üretilemeyen kutu işaretlidir, sade kutu düzenlenir', () => {
+  const { bul } = yab(0);
+  assert.deepEqual([0, 1, 2].map((i) => !!bul('metin', i).sabit), [true, true, false]);
+  assert.ok(!bul('kalem').sabit);
+});
+
+test('kilitli açıklama ve IRT yanıtı düzenlenmez, başka not yazılırken aynen kalır', () => {
+  const { d, l } = yab(0);
+  assert.deepEqual(l.map((n) => n.tur), ['kalem', 'metin', 'metin', 'yapiskan', 'metin']);
+  assert.deepEqual(l.map((n) => n.yazi).filter(Boolean), ['Zeminli kutu', 'Kanji 漢字', 'yorum', 'Sade kutu']);
+  const asil = incele('notlar', path.join(KOK, 'yerel', 'girdi', 'yabanci.pdf'))[0].mu;
+  const y = yaz('yab-ek.pdf', notlariYaz(d, [...yeni(0, NOTLAR()[0]), degis(0, l[0], null)], false));
+  assert.deepEqual(incele('notlar', y)[0].mu.slice(0, 6), asil.slice(1));
+});
+
+test('notlar: yazılamayan karakter hatası sayfayı ve notu söyler', () => {
+  const kotu = { ...NOTLAR()[4], yazi: 'bozuk 漢', satirlar: ['bozuk 漢'] };
+  assert.throws(() => notlariYaz(ac('b'), [...yeni(0, NOTLAR()[0]), ...yeni(1, NOTLAR()[1], kotu)], false), (e) => {
+    assert.match(e.message, /2\. sayfa.*bozuk.*漢/s);
+    assert.deepEqual(e.ek, { sira: 2 });
+    return true;
+  });
+});
+
+test('geometri: 180° ve 90° dönük metnin vurgusuna isabet', () => {
+  const q = metinSec(ac('yabanci'), 2, [395, 305], [280, 305]);
+  assert.equal(q.length, 1, JSON.stringify(q));
+  const v = { tur: 'vurgu', renk: '#ffff00', dortlu: q };
+  const [x0, y0, x1, y1] = notKutusu(v);
+  assert.ok(isabet(v, (x0 + x1) / 2, (y0 + y1) / 2, 0));
+  assert.ok(!isabet(v, (x0 + x1) / 2, y1 + 8, 2));
+  for (const [ad, d] of [['180', [100, 50, 20, 50, 100, 30, 20, 30]], ['90', [50, 20, 50, 100, 30, 20, 30, 100]], ['sıra farklı', [20, 30, 100, 30, 100, 50, 20, 50]]]) {
+    const n = { tur: 'alti', renk: '#000000', dortlu: [d] };
+    const [a, b, c2, e] = notKutusu(n);
+    for (const [x, y] of [[(a + c2) / 2, (b + e) / 2], [a + 2, b + 2], [c2 - 2, e - 2], [a + 2, e - 2]]) assert.ok(isabet(n, x, y, 1), `${ad} ${x},${y}`);
+    assert.ok(!isabet(n, a - 5, b, 2), ad);
+  }
+});
+
+test('manifest: kimlik alt yola özgü, köke düşmez', () => {
+  const m = JSON.parse(fs.readFileSync(path.join(KOK, 'manifest.webmanifest'), 'utf8'));
+  // Kimlik, başlangıç adresinin yoluna değil köküne göre çözülür (W3C manifest)
+  assert.equal(new URL(m.id, 'https://ornek.invalid').pathname, '/pdf-araclari-web/');
+});

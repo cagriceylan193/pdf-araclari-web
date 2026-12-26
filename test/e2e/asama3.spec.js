@@ -290,3 +290,60 @@ test('Not: kalem yazarken gelen avuç dokunuşu (touchstart) engellenir', async 
   await page.waitForTimeout(100);
   expect((await sayfa(page).boundingBox()).width).toBe(once);
 });
+
+test('Not: başka programın notu taşınınca ekranda ve dosyada aynı kalır; biçimi değiştirilemez', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu, 'yabanci.pdf');
+  const iz6 = (n, a = {}) => iz(page, n.map(([x, y, p]) => [(x * 595) / 600, (y * 595) / 600, p]), a); // sayfa 600 pt
+  const renk = (x, y) => page.evaluate(([x_, y_]) => {
+    const t = document.querySelector('.not-sayfa canvas.taban');
+    return [...t.getContext('2d').getImageData(Math.round((x_ / 600) * t.width), Math.round((y_ / 600) * t.height), 1, 1).data].slice(0, 3);
+  }, [x, y]);
+  const yakin = async (x, y, r) => expect.poll(async () => (await renk(x, y)).every((v, i) => Math.abs(v - r[i]) < 12)).toBe(true);
+  await arac(page, 'Seç ve kaydır');
+  await iz6([[200, 170]]); // zeminli kutu
+  await expect(page.getByText(/Başka programda yapılmış/)).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Renk' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Yazıyı düzenle' })).toBeHidden();
+  await iz6([[200, 170], [230, 200], [300, 270]]);
+  await yakin(300, 270, [255, 255, 128]); // zemin ekranda durur
+  await yakin(200, 150, [255, 255, 255]);
+  await iz6([[110, 60]]); // yarı saydam çizgi
+  await iz6([[110, 60], [150, 60], [310, 60]]);
+  await yakin(310, 60, [255, 153, 153]);
+  const r = await kaydet(page, 'e-not-yabanci.pdf');
+  const n = incele('nokta', r.yol, 0, 300, 270, 310, 60, 160, 170);
+  expect(Math.max(...n[0].map((v, i) => Math.abs(v - [255, 255, 128][i])))).toBeLessThan(3);
+  expect(Math.abs(n[1][1] - 153)).toBeLessThan(3);
+  expect(n[2]).toEqual([255, 255, 255]);
+  // sade kutu düzenlenir
+  await iz6([[90, 410]]);
+  await page.getByRole('button', { name: 'Yeşil' }).click();
+  await expect(page.getByRole('button', { name: 'Yazıyı düzenle' })).toBeVisible();
+});
+
+test('Not: yazılamayan karakter kaydı durdurunca hata yeri söylenir ve not seçilir', async ({ page, sunucu, context }) => {
+  await ac(page, sunucu, 'b.pdf');
+  await arac(page, 'Metin kutusu');
+  await iz(page, [[200, 100]], { en: 842 });
+  await page.locator('textarea').fill('deneme');
+  await page.getByRole('button', { name: 'Tamam' }).click();
+  await expect(page.getByText(/Taslak bu cihazda kayıtlı/)).toBeVisible();
+  await page.getByRole('button', { name: 'Belgeyi kapat' }).click();
+  // Eski bir sürümden kalmış gibi: taslaktaki yazıya yazı tipinde olmayan harf konur
+  await page.evaluate(() => new Promise((coz) => {
+    indexedDB.open('pdf-araclari').onsuccess = ({ target: { result: db } }) => {
+      const t = db.transaction('taslak', 'readwrite');
+      const s = t.objectStore('taslak');
+      s.getAll().onsuccess = (e) => { const [k] = e.target.result; Object.assign(k.degisen[0][1].not, { yazi: 'kötü 漢', satirlar: ['kötü 漢'] }); s.put(k); };
+      t.oncomplete = () => { db.close(); coz(); };
+    };
+  }));
+  await page.getByRole('button', { name: 'b.pdf taslağını sürdür' }).click();
+  await expect(page.locator('.not-sayfa.dolu').first()).toBeVisible();
+  await page.locator('.not-kap').evaluate((k) => { k.scrollTop = k.scrollHeight; });
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await page.getByRole('button', { name: 'PDF hazırla' }).click();
+  await expect(page.locator('.bildirim')).toContainText('1. sayfadaki “kötü 漢” metin kutusu yazılamadı');
+  await expect(page.locator('.not-secim')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Yazıyı düzenle' })).toBeVisible();
+});

@@ -110,3 +110,12 @@ test('OCR: düz, döndürülmüş ve kırpılmış sayfada metin doğru yerde; g
   }
   assert.ok(incele('fark', y, yaz('tarama.pdf', girdi('tarama.pdf'))) < 0.01);
 });
+
+test('küçültme: Decode ile ters çevrilmiş resim aynı renkte kalır', () => {
+  const kaynak = girdi('ters.pdf');
+  const { veri } = kucult(() => c.belgeAc(kaynak), kaynak.length, 'dengeli');
+  assert.ok(veri, 'küçülmeli');
+  const y = yaz('ters-kucuk.pdf', veri);
+  assert.ok(incele('resimler', y)[0][1] < 1000, 'resim yeniden örneklenmeli');
+  assert.ok(incele('fark', path.join(KOK, 'yerel', 'girdi', 'ters.pdf'), y) < 2);
+});

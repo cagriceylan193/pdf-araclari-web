@@ -14,7 +14,7 @@ const y2 = (v) => Math.round(v * 100) / 100;
 
 /**
  * s: { sayfaCiz(no, gizli, olcek, bolge) → {w,h,piksel}, notlar(no) → [{id, not, ham}] (ham: PDF'in çizdiği),
- *   gizli(no) → indeksler, ayar(arac) → {renk, kalinlik}, ekle(no, not), sil(ids, no), sec(id|null), degistir(id, not),
+ *   resim(id) → { tuval, kutu } | null: başka programın notunun özgün görünümü, gizli(no) → indeksler, ayar(arac) → {renk, kalinlik}, ekle(no, not), sil(ids, no), sec(id|null), degistir(id, not),
  *   dokun(arac, no, x, y), metinSec(no, p, q) → dörtlüler, kalemGeldi(), olcekDegisti(), sayfaDegisti(no), sayfaGorundu(no), hata(e) }
  */
 export class NotGorunum {
@@ -257,7 +257,15 @@ export class NotGorunum {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.drawImage(t.alt, 0, 0);
     c.setTransform(t.olcek, 0, 0, t.olcek, -t.bolge[0] * t.olcek, -t.bolge[1] * t.olcek);
-    for (const { id, not, ham } of this.s.notlar(no)) if (!ham && id !== this.haric) notCiz(c, not);
+    for (const { id, not, ham } of this.s.notlar(no)) if (!ham && id !== this.haric) this.ciz(c, id, not);
+  }
+
+  /** Başka programın notu, biçimi değişmedikçe kendi görünümüyle çizilir. */
+  ciz(c, id, not) {
+    const r = not.ozgun && this.s.resim(id);
+    if (!r) { if (!not.ozgun || not.cizgi) notCiz(c, not); return; }
+    const [a, b, x, y] = r.kutu;
+    c.drawImage(r.tuval, a + not.ozgun[0], b + not.ozgun[1], x - a, y - b);
   }
 
   /** Sayfanın notları değişti. tabanDa: PDF'in kendi çizdiği açıklamalar da değişti. */
@@ -277,7 +285,7 @@ export class NotGorunum {
     this.secili = not ? { no, id, not } : null;
     if (not) this.sayfalar.get(no)?.el.append(this.secimKutu);
     this.secimKutu.hidden = !not;
-    this.secimKutu.querySelector('.tutamak').hidden = not?.tur !== 'metin';
+    this.secimKutu.querySelector('.tutamak').hidden = not?.tur !== 'metin' || not.sabit;
     this.secimYerlestir();
   }
 
@@ -325,7 +333,7 @@ export class NotGorunum {
     if (this.arac === 'sec') {
       const s = this.secili;
       const r = 14 / this.olcek;
-      if (s && s.no === p.no && s.not.tur === 'metin' && Math.abs(p.x - s.not.kutu[2]) < r && Math.abs(p.y - (s.not.kutu[1] + s.not.kutu[3]) / 2) < r * 1.6) a.is = 'boy';
+      if (s && s.no === p.no && s.not.tur === 'metin' && !s.not.sabit && Math.abs(p.x - s.not.kutu[2]) < r && Math.abs(p.y - (s.not.kutu[1] + s.not.kutu[3]) / 2) < r * 1.6) a.is = 'boy';
       else if (s && s.no === p.no && !s.not.dortlu && isabet(s.not, p.x, p.y, 8 / this.olcek)) a.is = 'tasi';
       else a.is = 'dokun';
     } else if (this.cizer(e.pointerType)) {
@@ -552,7 +560,7 @@ export class NotGorunum {
       a.sonuc = tasinmis(s.not, sinir(dx, -k[0], w - k[2]), sinir(dy, -k[1], h - k[3]));
     }
     this.canliTemizle();
-    notCiz(this.canliHazirla(a.no), a.sonuc);
+    this.ciz(this.canliHazirla(a.no), s.id, a.sonuc);
     this.secimYerlestir(a.sonuc);
   }
 

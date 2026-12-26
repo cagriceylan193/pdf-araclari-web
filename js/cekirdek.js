@@ -11,9 +11,10 @@ const RGB = mupdf.ColorSpace.DeviceRGB;
 const M = mupdf.Matrix;
 
 export class PdfHatasi extends Error {
-  constructor(mesaj, tur = 'hata') {
+  constructor(mesaj, tur = 'hata', ek = undefined) {
     super(mesaj);
     this.tur = tur;
+    this.ek = ek;
   }
 }
 

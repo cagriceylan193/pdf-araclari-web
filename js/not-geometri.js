@@ -6,6 +6,7 @@
 //   vurgu, alti:   dortlu [[x0,y0, x1,y1, x2,y2, x3,y3], …] (sol üst, sağ üst, sol alt, sağ alt)
 //   metin:         kutu [x0,y0,x1,y1], yazi, satirlar, boy
 //   yapiskan:      kutu, yazi
+// Başka programın notunda ayrıca: ozgun [dx, dy] (özgün görünüm bu kadar kaydı), opak, sabit (not-pdf.js)
 
 export const FOSFOR_OPAK = 0.4;
 export const VURGU_OPAK = 0.45;
@@ -67,7 +68,16 @@ export function notCiz(ctx, n) {
   ctx.lineJoin = 'round';
   ctx.strokeStyle = n.renk;
   ctx.fillStyle = n.renk;
-  if (n.tur === 'kalem') {
+  if (n.tur === 'kalem' && n.opak) {
+    ctx.globalAlpha = n.opak;
+    ctx.lineWidth = n.kalinlik;
+    ctx.beginPath();
+    for (const c of n.cizgi) {
+      ctx.moveTo(c[0][0], c[0][1]);
+      parcala(c, (a, d, b) => ctx.quadraticCurveTo(d[0], d[1], b[0], b[1] + (a === b ? 0.001 : 0)));
+    }
+    ctx.stroke();
+  } else if (n.tur === 'kalem') {
     for (const c of n.cizgi) {
       parcala(c, (a, d, b, p) => {
         ctx.lineWidth = basincliKalinlik(n.kalinlik, p);
@@ -180,6 +190,7 @@ export function tasinmis(n, dx, dy) {
   const y = { ...n };
   if (n.kutu) y.kutu = [n.kutu[0] + dx, n.kutu[1] + dy, n.kutu[2] + dx, n.kutu[3] + dy];
   if (n.cizgi) y.cizgi = n.cizgi.map((c) => c.map(([a, b, p]) => [a + dx, b + dy, p]));
+  if (n.ozgun) y.ozgun = [n.ozgun[0] + dx, n.ozgun[1] + dy];
   return y;
 }
 
