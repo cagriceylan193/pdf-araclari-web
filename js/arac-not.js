@@ -70,8 +70,7 @@ const sirali = (kayitlar) => [...kayitlar].sort((a, b) => siraNo(a) - siraNo(b))
 export function notKur() {
   const tercih = tercihOku();
   let belge = null;
-  let taslakId = null;
-  let dosyaYazildi = false;
+  let yazici = null; // açık belgenin taslağı
   let asil = new Map(); // id → { sayfa, indeks, not }: dosyadaki açıklamalar
   let degisen = new Map(); // id → { sayfa, indeks, not|null }
   let okunan = new Map(); // sayfa → Promise
@@ -92,6 +91,7 @@ export function notKur() {
   function koy(id, kayit) {
     if (kayit) degisen.set(id, kayit);
     else degisen.delete(id);
+    yazici?.degisti(id);
   }
   /** islem: [{ id, once, sonra }]; ileri: yeniden yapma yönü */
   function uygula(islem, ileri = true) {
@@ -108,7 +108,6 @@ export function notKur() {
     else if (s) gorunum.secim(s.sayfa, seciliId, s.not);
     for (const [no, taban] of sayfalar) gorunum.notDegisti(no, taban);
     tazele();
-    taslakSonra();
   }
   function yap(islem) {
     geriL.push(islem);
@@ -183,7 +182,7 @@ export function notKur() {
       bildir('Kalem algılandı. Kalem yazar; parmak sayfayı kaydırır. Parmakla da çizmek için “Parmakla çiz”i açın.');
     },
     olcekDegisti: () => { olcekYazi.textContent = `%${Math.round((gorunum.olcek / gorunum.sigan()) * 100)}`; },
-    sayfaDegisti: () => { tazele(); taslakSonra(true); },
+    sayfaDegisti: () => { tazele(); if (degisen.size) yazici?.planla(); },
     sayfaGorundu: (no) => notlariOku(no),
     hata: hataBildir,
   });
@@ -401,105 +400,104 @@ export function notKur() {
   }
 
   // ---- taslak ----
-  let taslakZaman;
-  let yaziliyor = Promise.resolve();
-  function taslakSonra(yalnizKonum = false) {
-    if (!belge || (yalnizKonum && !dosyaYazildi)) return;
-    clearTimeout(taslakZaman);
-    if (!yalnizKonum && taslakYazi !== 'Taslak saklanamadı') { taslakYazi = 'Taslak kaydediliyor'; tazele(); }
-    taslakZaman = setTimeout(taslakYaz, 500);
+  const TASLAK_YAZI = { yaziliyor: 'Taslak kaydediliyor', kayitli: 'Taslak bu cihazda kayıtlı', bos: '', hata: 'Taslak saklanamadı' };
+  function taslakDurumu(d) {
+    const hatali = taslakYazi === TASLAK_YAZI.hata;
+    if (d === 'ayrildi') { bildir('Bu taslak başka bir sekmede değiştirildi. Buradaki notlarınız ayrı bir taslak olarak saklanıyor.'); return; }
+    if (d === 'hata' && !hatali) bildir('Taslak bu cihaza kaydedilemedi; yer kalmamış olabilir. Uygulamayı kapatmadan önce Kaydet ile PDF alın.', 'hata');
+    if (d === 'yaziliyor' && (hatali || !degisen.size)) return; // uyarı, yazma başarılana dek durur
+    if (taslakYazi === TASLAK_YAZI[d]) return;
+    taslakYazi = TASLAK_YAZI[d];
+    if (belge) tazele();
   }
-  function taslakYaz() {
-    clearTimeout(taslakZaman);
-    taslakZaman = null;
-    if (!belge) return yaziliyor;
-    const b = belge;
-    const id = taslakId;
-    const liste = [...degisen];
-    const kayit = {
-      id, ad: b.ad, boyut: b.boyut, degistirme: b.dosya.lastModified, sayfa: b.sayfa, tarih: Date.now(), konum: gorunum.sonNo ?? 0, sayac,
-      adet: liste.length, degisen: liste,
-    };
-    yaziliyor = yaziliyor.then(async () => {
-      try {
-        if (!liste.length) {
-          if (dosyaYazildi) { await taslak.sil(id); dosyaYazildi = false; }
-          taslakYazi = '';
-        } else {
-          if (!dosyaYazildi) { await taslak.dosyaYaz(id, b.dosya); dosyaYazildi = true; taslak.kalici(); }
-          await taslak.yaz(kayit);
-          taslakYazi = 'Taslak bu cihazda kayıtlı';
-        }
-      } catch (e) {
-        console.warn('Taslak yazılamadı:', e);
-        if (taslakYazi !== 'Taslak saklanamadı') bildir('Taslak bu cihaza kaydedilemedi; yer kalmamış olabilir. Uygulamayı kapatmadan önce Kaydet ile PDF alın.', 'hata');
-        taslakYazi = 'Taslak saklanamadı';
-      }
-      if (belge === b) tazele();
-    });
-    return yaziliyor;
-  }
-  const hemenYaz = () => { if (taslakZaman) taslakYaz(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) hemenYaz(); });
-  window.addEventListener('pagehide', hemenYaz);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) yazici?.acil(); });
+  window.addEventListener('pagehide', () => yazici?.acil());
 
   async function taslaklariGoster() {
     let l = [];
-    try { l = await taslak.listele(); } catch { /* depolama kapalı */ }
+    try {
+      await taslak.toparla();
+      l = await taslak.listele();
+    } catch { /* depolama kapalı */ }
     taslakKutu.hidden = !l.length;
     taslakListe.replaceChildren(...l.map((t) => {
       const tarih = new Date(t.tarih).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-      const surdur = dugme('Sürdür', null, () => surdurTaslak(t).catch(hataBildir));
+      const surdur = dugme('Sürdür', null, () => surdurTaslak(t.id).catch(hataBildir));
       surdur.setAttribute('aria-label', `${t.ad} taslağını sürdür`);
       const sil = simgeDugme(`${t.ad} taslağını sil`, 'cop', async () => {
         if (!await onay('Taslak silinsin mi?', `“${t.ad}” üzerindeki ${t.adet} değişiklik bu cihazdan silinir. Asıl PDF dosyanız etkilenmez.`, 'Sil', true)) return;
-        await taslak.sil(t.id);
+        const birak = await taslak.kilitle(t.id, 500);
+        if (!birak) { bildir('Bu taslak başka bir sekmede açık. Önce orada kapatın.', 'hata'); return; }
+        await taslak.sil(t.id).finally(birak);
         taslaklariGoster();
       });
-      return el('li', {}, el('span', {}, el('b.kirp', {}, t.ad), el('small', {}, `${t.adet} değişiklik · ${tarih}`)), surdur, sil);
+      return el('li', {}, el('span', {}, el('b.kirp', {}, t.ad), el('small', {}, `${t.kopya ? 'Kopya · ' : ''}${t.adet} değişiklik · ${tarih}`)), surdur, sil);
     }));
   }
 
-  async function surdurTaslak(t) {
-    const f = await taslak.dosyaOku(t.id);
-    if (!f) { bildir('Bu taslağın dosyası bulunamadı.', 'hata'); return; }
-    const dosya = new File([f], t.ad, { type: 'application/pdf', lastModified: t.degistirme });
-    await ac(dosya, t);
+  async function surdurTaslak(id, secilen = null) {
+    const birak = await taslak.kilitle(id, 800);
+    if (!birak && !await onay('Taslak başka bir sekmede açık', 'Aynı taslak iki sekmede birden düzenlenemez. O sekmede sürdürün ya da burada ayrı bir kopyasını açın; iki taslak birbirini değiştirmez.', 'Kopyasını aç')) return;
+    try {
+      const { kayit, dosya } = await taslak.oku(id); // liste eskimiş olabilir
+      if (!kayit?.adet) {
+        bildir('Bu taslak artık yok; başka bir sekmede silinmiş.', 'hata');
+        birak?.();
+        await taslaklariGoster();
+        return;
+      }
+      let f = dosya || secilen;
+      if (!f) {
+        if (!await onay('PDF’i yeniden seçin', `Notlarınız duruyor, ama uygulama kapanmadan önce “${kayit.ad}” dosyasının kopyası saklanamamış. Aynı PDF’i seçin.`, 'PDF’i seç')) return;
+        [f] = await dosyaSec('application/pdf,.pdf');
+        if (!f) return;
+        if (f.size !== kayit.boyut) { bildir(`Seçilen dosya “${kayit.ad}” ile aynı değil.`, 'hata'); return; }
+      }
+      await ac(new File([f], kayit.ad, { type: 'application/pdf', lastModified: kayit.degistirme }), { kayit, birak });
+    } finally { if (yazici?.birak !== birak) birak?.(); }
   }
 
   // ---- açma / kapama ----
-  async function ac(dosya, t = null) {
+  async function ac(dosya, t = null) { // t: { kayit, birak }; birak yoksa taslak başka sekmededir, kopyası açılır
     try {
       if (belge) { if (!await kapat()) return; }
       if (!t) {
         const eski = (await taslak.listele().catch(() => [])).find((x) => x.ad === dosya.name.normalize('NFC') && x.boyut === dosya.size && x.degistirme === dosya.lastModified);
-        if (eski && await onay('Bu dosyanın taslağı var', `${eski.adet} değişiklik saklanmış. Kaldığınız yerden sürdürebilirsiniz.`, 'Taslağı sürdür')) { await surdurTaslak(eski); return; }
+        if (eski && await onay('Bu dosyanın taslağı var', `${eski.adet} değişiklik saklanmış. Kaldığınız yerden sürdürebilirsiniz.`, 'Taslağı sürdür')) { await surdurTaslak(eski.id, dosya); return; }
       }
       const yeni = await belgeOku(dosya);
+      const k = t?.kayit;
+      const id = t?.birak ? k.id : taslak.yeniTaslakId();
+      const birak = t?.birak || await taslak.kilitle(id);
       belge = yeni;
-      taslakId = t?.id || `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-      dosyaYazildi = !!t;
       asil = new Map();
-      degisen = new Map(t?.degisen || []);
+      degisen = new Map(k?.degisen || []);
       okunan = new Map();
-      [geriL, ileriL, silinen, sayac, seciliId] = [[], [], [], t?.sayac || 0, null];
-      taslakYazi = t ? 'Taslak bu cihazda kayıtlı' : '';
+      [geriL, ileriL, silinen, sayac, seciliId] = [[], [], [], k?.sayac || 0, null];
+      taslakYazi = t?.birak ? TASLAK_YAZI.kayitli : '';
+      yazici = new taslak.Yazici({
+        id, birak, dosya, surum: t?.birak ? k.surum : 0, durum: taslakDurumu,
+        kur: () => ({ ad: yeni.ad, boyut: yeni.boyut, degistirme: dosya.lastModified, sayfa: yeni.sayfa, konum: gorunum.sonNo ?? 0, sayac, kopya: k?.kopya || (!!t && !t.birak), degisen: [...degisen] }),
+      });
       if ([...degisen.values()].some((k) => k.not?.tur === 'metin')) await yaziTipiYukle();
       bildir('');
       tazele();
       gorunum.parmakCiz = tercih.parmakCiz;
       gorunum.belge(belge.boyutlar);
       aracSec('kalem');
-      if (t) gorunum.git(Math.min(t.konum || 0, belge.sayfa - 1));
+      if (k) gorunum.git(Math.min(k.konum || 0, belge.sayfa - 1));
+      if (t && !t.birak) for (const n of degisen.keys()) yazici.degisti(n);
+      yazici.yaz(); // PDF'in kopyası ilk notu beklemeden saklanır
+      taslak.kalici();
       parmakB.setAttribute('aria-pressed', String(tercih.parmakCiz));
     } catch (e) { hataBildir(e, `${dosya.name}: `); }
   }
 
   async function kapat() {
-    if (taslakYazi === 'Taslak saklanamadı' && degisen.size && !await onay('Notlar kaybolacak', 'Taslak bu cihaza kaydedilemedi. Belgeyi kapatırsanız kaydetmediğiniz notlar silinir.', 'Yine de kapat', true)) return false;
-    if (taslakZaman) taslakYaz();
-    await yaziliyor;
-    if (degisen.size && taslakYazi === 'Taslak bu cihazda kayıtlı') bildir('Notlarınız taslak olarak duruyor; “Taslaklar” listesinden sürdürebilirsiniz.');
+    if (taslakYazi === TASLAK_YAZI.hata && degisen.size && !await onay('Notlar kaybolacak', 'Taslak bu cihaza kaydedilemedi. Belgeyi kapatırsanız kaydetmediğiniz notlar silinir.', 'Yine de kapat', true)) return false;
+    await yazici.kapat();
+    yazici = null;
+    if (degisen.size && taslakYazi === TASLAK_YAZI.kayitli) bildir('Notlarınız taslak olarak duruyor; “Taslaklar” listesinden sürdürebilirsiniz.');
     tamEkran(false);
     belgeBirak(belge);
     belge = null;
@@ -558,7 +556,7 @@ export function notKur() {
     d.querySelector('.ana').focus();
   }
   async function kaydet(duz, dosyaAdi) {
-    taslakYaz();
+    yazici.yaz();
     const liste = sirali(degisen).map(([, k]) => k);
     const veri = await calistir('Notlar kaydediliyor', (o) => motor.istek('notKaydet', { belge: kimlik(belge), degisen: liste, duz }, o));
     sonucGoster({ baslik: duz ? 'Düz kopya hazır' : 'Notlu PDF hazır', dosyalar: [{ ad: pdfAdi(dosyaAdi, 'notlu'), veri }], aciklama: `${belge.sayfa} sayfa` });
