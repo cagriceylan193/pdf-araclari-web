@@ -330,7 +330,7 @@ export function notKur() {
   const bos = el('.not-bos', {}, bosIc, taslakKutu);
 
   const kaydetBtn = dugme('Kaydet', 'paylas', () => kaydetSor().catch(hataBildir), 'ana');
-  const kapatBtn = dugme('Belgeyi kapat', 'kapat', () => kapat().catch(hataBildir), 'dar-simge');
+  const kapatBtn = dugme('Belgeyi kapat', 'kapat', () => tekIs('kapat', kapat).catch(hataBildir), 'dar-simge');
   const iskelet = aracIskeleti({
     id: 'not', ad: 'Not Al', aciklama: 'PDF üzerine yazın, çizin, vurgulayın.', tur: 'tam', ust: [kapatBtn, kaydetBtn], alan: el('.alan-kap', {}, bos, dolu),
   });
@@ -458,7 +458,7 @@ export function notKur() {
       const tarih = new Date(t.tarih).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
       const surdur = dugme('Sürdür', null, () => {
         surdur.disabled = true; // çift dokunuş kendi kilidimize takılmasın
-        surdurTaslak(t.id).catch(hataBildir).finally(() => { surdur.disabled = false; });
+        tekIs(`t:${t.id}`, () => surdurTaslak(t.id)).catch(hataBildir).finally(() => { surdur.disabled = false; });
       });
       surdur.setAttribute('aria-label', `${t.ad} taslağını sürdür`);
       const sil = simgeDugme(`${t.ad} taslağını sil`, 'cop', async () => {
@@ -486,49 +486,70 @@ export function notKur() {
       let f = dosya || secilen;
       if (!f) {
         if (!await onay('PDF’i yeniden seçin', `Notlarınız duruyor, ama uygulama kapanmadan önce “${kayit.ad}” dosyasının kopyası saklanamamış. Aynı PDF’i seçin.`, 'PDF’i seç')) return;
+        const ben = mesgul;
+        mesgul = null; // eski Safari dosya seçiminden vazgeçildiğini bildirmez; kilit takılı kalmasın
         [f] = await dosyaSec('application/pdf,.pdf');
+        if (mesgul) { bildir(SURUYOR, 'hata'); return; }
+        mesgul = ben;
         if (!f) return;
         if (f.size !== kayit.boyut) { bildir(`Seçilen dosya “${kayit.ad}” ile aynı değil.`, 'hata'); return; }
       }
-      await ac(new File([f], kayit.ad, { type: 'application/pdf', lastModified: kayit.degistirme }), { kayit, birak });
+      await belgeAc(new File([f], kayit.ad, { type: 'application/pdf', lastModified: kayit.degistirme }), { kayit, birak });
     } finally { if (yazici?.birak !== birak) birak?.(); }
   }
 
   // ---- açma / kapama ----
-  async function ac(dosya, t = null) { // t: { kayit, birak }; birak yoksa taslak başka sekmededir, kopyası açılır
-    try {
-      if (belge) { if (!await kapat()) return; }
-      if (!t) {
-        const eski = (await taslak.listele().catch(() => [])).find((x) => x.ad === dosya.name.normalize('NFC') && x.boyut === dosya.size && x.degistirme === dosya.lastModified);
-        if (eski && await onay('Bu dosyanın taslağı var', `${eski.adet} değişiklik saklanmış. Kaldığınız yerden sürdürebilirsiniz.`, 'Taslağı sürdür')) { await surdurTaslak(eski.id, dosya); return; }
-      }
-      const yeni = await belgeOku(dosya);
-      const k = t?.kayit;
-      const id = t?.birak ? k.id : taslak.yeniTaslakId();
-      const birak = t?.birak || await taslak.kilitle(id);
-      belge = yeni;
-      asil = new Map();
-      degisen = new Map(k?.degisen || []);
-      okunan = new Map();
-      resimler = new Map();
-      [geriL, ileriL, silinen, sayac, seciliId] = [[], [], [], k?.sayac || 0, null];
-      taslakYazi = t?.birak ? TASLAK_YAZI.kayitli : '';
-      yazici = new taslak.Yazici({
-        id, birak, dosya, surum: t?.birak ? k.surum || 0 : 0, durum: taslakDurumu,
-        kur: () => ({ ad: yeni.ad, boyut: yeni.boyut, degistirme: dosya.lastModified, sayfa: yeni.sayfa, konum: gorunum.sonNo ?? 0, sayac, kopya: k?.kopya || (!!t && !t.birak), degisen: [...degisen] }),
-      });
-      if ([...degisen.values()].some((k) => k.not?.tur === 'metin')) await yaziTipiYukle();
-      bildir('');
-      tazele();
-      gorunum.parmakCiz = tercih.parmakCiz;
-      gorunum.belge(belge.boyutlar);
-      aracSec('kalem');
-      if (k) gorunum.git(Math.min(k.konum || 0, belge.sayfa - 1));
-      if (t && !t.birak) for (const n of degisen.keys()) yazici.degisti(n);
-      yazici.yaz(); // PDF'in kopyası ilk notu beklemeden saklanır
-      taslak.kalici();
-      parmakB.setAttribute('aria-pressed', String(tercih.parmakCiz));
-    } catch (e) { hataBildir(e, `${dosya.name}: `); }
+  // Açma ve kapama eşzamansızdır; ikisi üst üste binerse arada çizilen notlar kaybolur. Bu yüzden dışarıdan
+  // gelen her istek tekIs'ten geçer: biri sürerken gelen istek yapılmaz.
+  const SURUYOR = 'Önceki belge işlemi sürüyor. Bitince yeniden deneyin.';
+  let mesgul = null;
+  async function tekIs(anahtar, is) {
+    if (mesgul) {
+      if (mesgul.anahtar !== anahtar) bildir(SURUYOR, 'hata'); // aynı düğmeye çift dokunuş sessizce geçilir
+      return false;
+    }
+    const ben = { anahtar };
+    mesgul = ben;
+    try { return await is(); } finally { if (mesgul === ben) mesgul = null; }
+  }
+  const dosyaKimligi = (d) => `${d.name}|${d.size}|${d.lastModified}`;
+  const ac = (dosya) => tekIs(dosyaKimligi(dosya), () => belgeAc(dosya)).catch((e) => hataBildir(e, `${dosya.name}: `));
+
+  /** Yalnız tekIs içinden. t: { kayit, birak }; birak yoksa taslak başka sekmededir, kopyası açılır */
+  async function belgeAc(dosya, t = null) {
+    if (belge && !await kapat()) return;
+    if (!t) {
+      const eski = (await taslak.listele().catch(() => [])).find((x) => x.ad === dosya.name.normalize('NFC') && x.boyut === dosya.size && x.degistirme === dosya.lastModified);
+      if (eski && await onay('Bu dosyanın taslağı var', `${eski.adet} değişiklik saklanmış. Kaldığınız yerden sürdürebilirsiniz.`, 'Taslağı sürdür')) { await surdurTaslak(eski.id, dosya); return; }
+    }
+    const yeni = await belgeOku(dosya);
+    const k = t?.kayit;
+    const id = t?.birak ? k.id : taslak.yeniTaslakId();
+    const birak = t?.birak || await taslak.kilitle(id);
+    // Okuma sürerken başka belge açılmışsa notları önce taslağa yazılır
+    if (belge && !await kapat()) { belgeBirak(yeni); birak?.(); return; }
+    belge = yeni;
+    asil = new Map();
+    degisen = new Map(k?.degisen || []);
+    okunan = new Map();
+    resimler = new Map();
+    [geriL, ileriL, silinen, sayac, seciliId] = [[], [], [], k?.sayac || 0, null];
+    taslakYazi = t?.birak ? TASLAK_YAZI.kayitli : '';
+    yazici = new taslak.Yazici({
+      id, birak, dosya, surum: t?.birak ? k.surum || 0 : 0, durum: taslakDurumu,
+      kur: () => ({ ad: yeni.ad, boyut: yeni.boyut, degistirme: dosya.lastModified, sayfa: yeni.sayfa, konum: gorunum.sonNo ?? 0, sayac, kopya: k?.kopya || (!!t && !t.birak), degisen: [...degisen] }),
+    });
+    if ([...degisen.values()].some((k) => k.not?.tur === 'metin')) await yaziTipiYukle();
+    bildir('');
+    tazele();
+    gorunum.parmakCiz = tercih.parmakCiz;
+    gorunum.belge(belge.boyutlar);
+    aracSec('kalem');
+    if (k) gorunum.git(Math.min(k.konum || 0, belge.sayfa - 1));
+    if (t && !t.birak) for (const n of degisen.keys()) yazici.degisti(n);
+    yazici.yaz(); // PDF'in kopyası ilk notu beklemeden saklanır
+    taslak.kalici();
+    parmakB.setAttribute('aria-pressed', String(tercih.parmakCiz));
   }
 
   async function kapat() {
@@ -625,15 +646,15 @@ export function notKur() {
   return {
     kok: iskelet,
     dosyalar: (f) => pdfBul(f, ac),
-    /** Başka bölümden gelen PDF'i açar; açık belge varsa önce sorar. → açıldı mı */
-    async disaridan(dosya) {
+    /** Başka bölümden gelen PDF'i açar; açık belge varsa önce sorar. → açıldı mı. Açılamayan dosyada hata verir. */
+    disaridan: (dosya) => tekIs(dosyaKimligi(dosya), async () => {
       if (belge) {
         const soru = degisen.size ? `Not Al’da “${belge.ad}” açık. O belge kapanır, notlarınız taslak olarak saklanır.` : `Not Al’da “${belge.ad}” açık. O belge kapanır.`;
         if (!await onay('Açık belge kapansın mı?', soru, 'Kapat ve aç') || !await kapat()) return false;
       }
-      await ac(dosya);
+      await belgeAc(dosya);
       return !!belge;
-    },
+    }),
     isVar: () => !!belge && degisen.size > 0,
     gizlen: () => tamEkran(false),
     gorunur: () => { if (!belge) taslaklariGoster(); },

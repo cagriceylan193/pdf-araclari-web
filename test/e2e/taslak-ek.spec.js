@@ -39,3 +39,19 @@ test('Taslak: sürüm alanı olmayan eski kayıt çakışma sayılmaz; kopan ba�
   });
   expect(s).toEqual({ son: 'kayitli', ayrildi: false, adet: [2], acilis: 2 });
 });
+
+test('Taslak: belge kapanırken eklenen son değişiklik de yazılır', async ({ page, sunucu, uyg }) => {
+  await page.goto(sunucu.adres);
+  const s = await page.evaluate(async () => {
+    const t = await import('./js/taslak.js');
+    const degisen = [['n1', {}]];
+    const y = new t.Yazici({ id: 'kapanan', dosya: new File(['a'], 'x.pdf'), birak() {}, durum() {}, kur: () => ({ ad: 'x.pdf', degisen: [...degisen] }) });
+    y.degisti('n1');
+    const bitti = y.kapat();
+    degisen.push(['n2', {}]); // yazma sürüyor
+    y.degisti('n2');
+    await bitti;
+    return (await t.listele()).map((k) => [k.id, k.adet]);
+  });
+  expect(s).toEqual([['kapanan', 2]]);
+});

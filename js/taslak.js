@@ -206,7 +206,8 @@ export class Yazici {
 
   /** Belge kapanıyor. Not yoksa kopya da silinir. */
   async kapat() {
-    if (this.zaman || this.kirli.size || this.yazan) await this.yaz();
+    // Son yazma sürerken eklenen değişiklik de yazılır; depolama hata veriyorsa sonsuza dek denenmez
+    for (let i = 0; i < 4 && (this.zaman || this.kirli.size || this.yazan); i += 1) await this.yaz();
     clearTimeout(this.zaman);
     try { if (!this.kur().degisen.length) { await sil(this.id, this.surum); } } catch (e) { console.warn('Taslak silinemedi:', e); }
     this.birak();
