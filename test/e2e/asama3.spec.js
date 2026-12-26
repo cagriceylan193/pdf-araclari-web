@@ -1,0 +1,211 @@
+import { test, expect, dosyaVer, indir, incele } from './temel.js';
+
+const sayfa = (page, n = 1) => page.locator('.not-sayfa').nth(n - 1);
+const ac = async (page, sunucu, dosya = 'a.pdf') => {
+  await page.goto(`${sunucu.adres}#not`);
+  await dosyaVer(page, page.getByRole('button', { name: 'PDF seç' }), dosya);
+  await expect(page.locator('.not-sayfa.dolu').first()).toBeVisible();
+};
+const arac = (page, ad) => page.getByRole('group', { name: 'Not araçları' }).getByRole('button', { name: ad, exact: true }).click();
+const adet = async (page) => {
+  await page.getByRole('button', { name: 'Not listesi' }).click();
+  const l = page.locator('.liste-pencere');
+  await expect(l.getByText('Sayfalar okunuyor.')).toHaveCount(0);
+  const n = await l.locator('.not-git b').allTextContents();
+  await l.getByRole('button', { name: 'Kapat' }).click();
+  return n;
+};
+/** Kalem/parmak işaretçi olayları: nokta [x, y, basınç], sayfanın sol üstüne göre pt. ara: birleşik (coalesced) olay sayısı */
+async function iz(page, noktalar, { tur = 'pen', id = 5, birak = true, no = 1 } = {}) {
+  const k = await sayfa(page, no).boundingBox();
+  const o = k.width / 595;
+  await page.evaluate(([n, k_, o_, tur_, id_, birak_]) => {
+    const kap = document.querySelector('.not-kap');
+    const olay = (ad, [x, y, p], ek = {}) => new PointerEvent(ad, { bubbles: true, cancelable: true, pointerId: id_, pointerType: tur_, isPrimary: true, button: ad === 'pointermove' ? -1 : 0, buttons: 1, clientX: k_.x + x * o_, clientY: k_.y + y * o_, pressure: p ?? 0.5, ...ek });
+    kap.dispatchEvent(olay('pointerdown', n[0]));
+    for (const p of n.slice(1)) kap.dispatchEvent(olay('pointermove', p));
+    if (birak_) kap.dispatchEvent(olay('pointerup', n.at(-1), { pressure: 0, buttons: 0 }));
+  }, [noktalar, k, o, tur, id, birak]);
+}
+const cizgi = (x0, y0, x1, y1, n = 20, p = () => 0.5) => Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, p(i / n)]);
+async function kaydet(page, ad, duz = false) {
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  if (duz) await page.getByRole('radio', { name: 'Düzleştirilmiş kopya' }).check();
+  await page.getByRole('button', { name: 'PDF hazırla' }).click();
+  return indir(page, ad);
+}
+
+test('Not: kalem basıncı, avuç reddi, “Parmakla çiz”; geri al/yinele; çıktı standart açıklama', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu);
+  const parmak = page.getByRole('button', { name: 'Parmakla çiz' });
+  await expect(parmak).toHaveAttribute('aria-pressed', 'true');
+  await iz(page, cizgi(80, 300, 280, 300), { tur: 'touch', id: 2 });
+  expect(await adet(page)).toEqual(['Kalem', 'Metni vurgula']);
+  // kalem gelince parmak artık çizmez
+  await iz(page, cizgi(80, 400, 280, 400, 40, (t) => 0.05 + 0.9 * t));
+  await expect(page.locator('.bildirim')).toContainText('Kalem algılandı');
+  await expect(parmak).toHaveAttribute('aria-pressed', 'false');
+  await iz(page, cizgi(80, 500, 280, 500), { tur: 'touch', id: 3 });
+  expect((await adet(page)).filter((x) => x === 'Kalem').length).toBe(2);
+  // kalem yazarken değen avuç: yok sayılır, çizgi bölünmez (parmakla çizim açıkken bile)
+  await parmak.click();
+  await iz(page, cizgi(80, 450, 180, 450), { birak: false });
+  await iz(page, cizgi(300, 520, 330, 540), { tur: 'touch', id: 9 });
+  await iz(page, [[180, 450, 0.5]].concat(cizgi(180, 450, 280, 450)).map((p) => p), { birak: true });
+  expect((await adet(page)).filter((x) => x === 'Kalem').length).toBe(3);
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  expect((await adet(page)).filter((x) => x === 'Kalem').length).toBe(1);
+  await page.getByRole('button', { name: 'Yinele' }).click();
+  const r = await kaydet(page, 'e-not.pdf');
+  expect(r.ad).toBe('a_notlu.pdf');
+  const b = incele('notlar', r.yol);
+  expect(b[0].mu.map((a) => a[0])).toEqual(['Ink', 'Ink']);
+  expect(b[2].mu.map((a) => a[0])).toEqual(['Highlight']); // eski açıklama durur
+  // kalınlık basınçla artar: çizginin başı ince, sonu kalın
+  const n = incele('nokta', r.yol, 0, 90, 401, 270, 401);
+  expect(n[0][0]).toBeGreaterThan(200);
+  expect(n[1][0]).toBeLessThan(120);
+});
+
+test('Not: bütün araçlar, silgi, taşıma; yeniden açınca düzenlenir; düz kopya', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu);
+  await arac(page, 'Kalem');
+  await page.getByRole('button', { name: 'Kırmızı' }).click();
+  await iz(page, cizgi(80, 300, 280, 300));
+  await arac(page, 'Fosforlu kalem');
+  await iz(page, cizgi(80, 340, 280, 340));
+  await arac(page, 'Metni vurgula');
+  await iz(page, cizgi(74, 80, 200, 85));
+  await expect.poll(async () => (await adet(page)).length).toBe(4);
+  await arac(page, 'Metnin altını çiz');
+  await iz(page, cizgi(74, 80, 200, 85));
+  await expect.poll(async () => (await adet(page)).length).toBe(5);
+  await iz(page, cizgi(300, 700, 400, 700));
+  await expect(page.locator('.bildirim')).toContainText('seçilebilir metin yok');
+  await arac(page, 'Metin kutusu');
+  await iz(page, [[300, 200]], { tur: 'touch' });
+  await page.waitForTimeout(400);
+  await iz(page, [[300, 200]], { tur: 'touch' });
+  await page.getByLabel('Metin', { exact: true }).last().fill('漢 olmaz');
+  await page.getByRole('button', { name: 'Tamam' }).click();
+  await expect(page.getByText(/karakteri kullanılan yazı tipinde yok/)).toBeVisible();
+  await page.locator('textarea').fill('Işık ğüşıöçİ\nikinci satır');
+  await page.getByRole('button', { name: 'Tamam' }).click();
+  await arac(page, 'Yapışkan not');
+  await page.waitForTimeout(400);
+  await iz(page, [[450, 400]], { tur: 'touch' });
+  await page.locator('textarea').fill('Hatırla: 漢字 ve İş');
+  await page.getByRole('button', { name: 'Tamam' }).click();
+  // seçili not taşınır
+  await iz(page, cizgi(450, 400, 450, 500));
+  await arac(page, 'Silgi');
+  await iz(page, cizgi(180, 290, 180, 345));
+  expect(await adet(page)).toEqual(['Metni vurgula', 'Metnin altını çiz', 'Metin kutusu', 'Yapışkan not', 'Metni vurgula']);
+  await page.getByRole('button', { name: 'Geri al' }).click(); // silgi tek adımda geri gelir
+  expect((await adet(page)).length).toBe(7);
+  const r = await kaydet(page, 'e-not-hepsi.pdf');
+  const b = incele('notlar', r.yol);
+  expect(b[0].mu.map((a) => a[0]).sort()).toEqual(['FreeText', 'Highlight', 'Ink', 'Ink', 'Text', 'Underline']);
+  expect(b[0].mu.find((a) => a[0] === 'FreeText')[1]).toBe('Işık ğüşıöçİ\nikinci satır');
+  const y = b[0].mu.find((a) => a[0] === 'Text');
+  expect(y[1]).toBe('Hatırla: 漢字 ve İş');
+  expect(Math.abs((y[2][1] + y[2][3]) / 2 - 500)).toBeLessThan(3);
+  const duz = await kaydet(page, 'e-not-duz.pdf', true);
+  expect(duz.ad).toBe('a_duz.pdf');
+  expect(incele('notlar', duz.yol).flatMap((s) => s.mu)).toEqual([]);
+  expect(incele('fark', r.yol, duz.yol)).toBeLessThan(0.05);
+
+  // çıktıyı yeniden aç: notlar tanınır, silinip rengi değişir
+  await page.getByRole('button', { name: 'Belgeyi kapat' }).click();
+  const [f] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'PDF seç' }).click()]);
+  await f.setFiles(r.yol);
+  await expect(page.locator('.not-sayfa.dolu').first()).toBeVisible();
+  expect((await adet(page)).slice(0, 2)).toEqual(['Kalem', 'Fosforlu kalem']);
+  await arac(page, 'Seç ve kaydır');
+  await page.waitForTimeout(400);
+  await iz(page, [[180, 300]], { tur: 'touch' });
+  await expect(page.locator('.not-secim')).toBeVisible();
+  await page.getByRole('button', { name: 'Yeşil' }).click();
+  await iz(page, [[180, 340]], { tur: 'touch' });
+  await page.getByRole('button', { name: 'Sil', exact: true }).click();
+  const son = await kaydet(page, 'e-not-son.pdf');
+  const n = incele('nokta', son.yol, 0, 180, 300, 180, 340);
+  expect(n[0][1]).toBeGreaterThan(n[0][0] + 60);
+  expect(n[1]).toEqual([255, 255, 255]);
+});
+
+test('Not: taslak uygulama kapanınca sürer, silinebilir', async ({ page, sunucu, uyg, context }) => {
+  await ac(page, sunucu);
+  await iz(page, cizgi(80, 300, 280, 300));
+  await arac(page, 'Metin kutusu');
+  await page.waitForTimeout(400);
+  await iz(page, [[300, 200]], { tur: 'touch' });
+  await page.locator('textarea').fill('taslak yazısı');
+  await page.getByRole('button', { name: 'Tamam' }).click();
+  await expect(page.locator('.not-secim')).toBeVisible();
+  await expect(page.getByText(/Taslak bu cihazda kayıtlı/)).toBeVisible();
+  const yeni = await context.newPage(); // sayfa kapatılıp uygulama yeniden açılır
+  await page.close({ runBeforeUnload: false });
+  await yeni.goto(`${sunucu.adres}#not`);
+  await expect(yeni.getByText(/2 değişiklik/)).toBeVisible();
+  await yeni.getByRole('button', { name: 'a.pdf taslağını sürdür' }).click();
+  await expect(yeni.locator('.not-sayfa.dolu').first()).toBeVisible();
+  expect(await adet(yeni)).toEqual(['Kalem', 'Metin kutusu', 'Metni vurgula']);
+  const r = await kaydet(yeni, 'e-not-taslak.pdf');
+  expect(incele('notlar', r.yol)[0].mu.map((a) => a[0])).toEqual(['Ink', 'FreeText']);
+  await yeni.getByRole('button', { name: 'Belgeyi kapat' }).click();
+  await yeni.getByRole('button', { name: 'a.pdf taslağını sil' }).click();
+  await yeni.getByRole('button', { name: 'Sil', exact: true }).click();
+  await expect(yeni.locator('.taslak-kutu')).toBeHidden();
+  await yeni.reload();
+  await expect(yeni.locator('.taslak-kutu')).toBeHidden();
+});
+
+test('Not: uzun belgede yalnız görünen sayfalar çizilir; yakınlaştırma keskin, tuval belleği sınırlı', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu, 'uzun.pdf');
+  const tuval = () => page.locator('.not-sayfa').count();
+  expect(await tuval()).toBeLessThan(6);
+  await page.locator('.not-kap').evaluate((k) => { k.scrollTop = k.scrollHeight / 2; });
+  await expect(page.locator('.not-sayfa.dolu').first()).toBeVisible();
+  expect(await tuval()).toBeLessThan(7);
+  for (let i = 0; i < 5; i += 1) await page.getByRole('button', { name: 'Yakınlaştır' }).click();
+  await expect.poll(() => page.locator('canvas.detay').evaluateAll((l) => Math.max(...l.map((c) => c.width)))).toBeGreaterThan(1000);
+  const piksel = await page.locator('canvas').evaluateAll((l) => l.reduce((t, c) => t + c.width * c.height, 0));
+  expect(piksel).toBeLessThan(30e6);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Not: klavyeyle seçme, silme, geri alma; iki parmakla yakınlaştırma', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu);
+  await iz(page, cizgi(80, 300, 280, 300));
+  await page.getByRole('button', { name: 'Not listesi' }).click();
+  await page.locator('.not-git').first().click();
+  await expect(page.locator('.not-secim')).toBeVisible();
+  await page.locator('.not-kap').focus();
+  await page.keyboard.press('Delete');
+  expect(await adet(page)).toEqual(['Metni vurgula']);
+  await page.locator('.not-kap').focus();
+  await page.keyboard.press('Control+z');
+  expect((await adet(page)).length).toBe(2);
+  const en = async () => (await sayfa(page).boundingBox()).width;
+  const once = await en();
+  await page.evaluate(async () => {
+    const kap = document.querySelector('.not-kap');
+    const r = kap.getBoundingClientRect();
+    const olay = (ad, u) => {
+      const e = new Event(ad, { bubbles: true, cancelable: true });
+      const t = [-1, 1].map((s, i) => ({ identifier: i, clientX: r.x + r.width / 2 + s * u, clientY: r.y + 200, touchType: 'direct' }));
+      Object.assign(e, { touches: ad === 'touchend' ? [] : t, changedTouches: t });
+      kap.dispatchEvent(e);
+    };
+    olay('touchstart', 50);
+    for (let u = 55; u <= 100; u += 5) { olay('touchmove', u); await new Promise((c) => { requestAnimationFrame(c); }); }
+    olay('touchend', 100);
+  });
+  expect((await en()) / once).toBeGreaterThan(1.8);
+  await page.getByRole('button', { name: 'Tam ekran' }).click();
+  await expect(page.locator('#yan')).toBeHidden();
+  await page.getByRole('button', { name: 'Tam ekrandan çık' }).click();
+  await expect(page.locator('#yan')).toBeVisible();
+});

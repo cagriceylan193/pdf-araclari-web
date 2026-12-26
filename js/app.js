@@ -3,6 +3,7 @@ import { el, dugme, pencere, onay, bildir } from './ui.js';
 import { ikon } from './ikonlar.js';
 import { kesKur } from './arac-kes.js';
 import { duzenKur } from './arac-duzen.js';
+import { notKur } from './arac-not.js';
 import { resimKur } from './arac-resim.js';
 import { ocrKurulum } from './arac-ocr.js';
 import { kucultKur } from './arac-kucult.js';
@@ -16,6 +17,9 @@ const GRUPLAR = [
   ['Sayfalar', [
     { id: 'kes', ad: 'PDF Kes', ikon: 'makas', kur: kesKur },
     { id: 'duzen', ad: 'Birleştir ve Düzenle', ikon: 'katman', kur: duzenKur },
+  ]],
+  ['Not', [
+    { id: 'not', ad: 'Not Al', ikon: 'kalem', kur: notKur },
   ]],
   ['Dönüştür', [
     { id: 'resim', ad: 'Resimden PDF', ikon: 'resim', kur: resimKur },
@@ -69,6 +73,7 @@ function goster(id, odakla = true) {
     ana.append(k.kok);
   }
   etkin?.arac.kok.cekmece?.(false);
+  etkin?.arac.gizlen?.();
   for (const [i, k] of kurulu) k.kok.hidden = i !== arac.id;
   etkin = { id: arac.id, arac: kurulu.get(arac.id) };
   etkin.arac.gorunur?.();

@@ -106,6 +106,48 @@ for (const [ad, [width, height]] of Object.entries(BOYUT)) {
     await expect(page.getByText('Şifre yanlış.')).toBeVisible();
     await denetle(page, `${ad}-17-sifre-kaldir`);
 
+    await page.goto(`${sunucu.adres}#not`);
+    await dosyaVer(page, page.getByRole('button', { name: 'PDF seç' }), 'a.pdf');
+    await expect(page.locator('.not-sayfa.dolu').first()).toBeVisible();
+    const k = await page.locator('.not-sayfa').first().boundingBox();
+    const b = k.width / 595;
+    const ciz = async (a, n) => {
+      await page.getByRole('button', { name: a, exact: true }).click();
+      await page.mouse.move(k.x + n[0][0] * b, k.y + n[0][1] * b);
+      await page.mouse.down();
+      for (const [x, y] of n.slice(1)) await page.mouse.move(k.x + x * b, k.y + y * b);
+      await page.mouse.up();
+    };
+    await denetle(page, `${ad}-18-not-bos`);
+    await ciz('Metni vurgula', [[74, 80], [200, 85]]);
+    await ciz('Kalem', Array.from({ length: 60 }, (_, i) => [260 + i * 4, 85 - 14 * Math.sin(i / 4)]));
+    await ciz('Fosforlu kalem', [[80, 140], [200, 141], [400, 140]]);
+    await denetle(page, `${ad}-19-not-cizim`);
+    await page.getByRole('button', { name: 'Metin kutusu', exact: true }).click();
+    await page.mouse.click(k.x + 260 * b, k.y + 112 * b);
+    await page.locator('textarea').fill('Işık hızı: ölçümü tekrarla');
+    await denetle(page, `${ad}-20-not-yazi`);
+    await page.getByRole('button', { name: 'Tamam' }).click();
+    await expect(page.locator('.not-secim')).toBeVisible();
+    await denetle(page, `${ad}-21-not-secili`);
+    await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await denetle(page, `${ad}-22-not-kaydet`);
+    await page.getByRole('button', { name: 'Vazgeç' }).click();
+    await page.getByRole('button', { name: 'Not listesi' }).click();
+    await expect(page.locator('.not-git').first()).toBeVisible();
+    await denetle(page, `${ad}-23-not-liste`);
+    await page.locator('dialog').getByRole('button', { name: 'Kapat' }).click();
+    if (width >= 600) {
+      await page.getByRole('button', { name: 'Tam ekran', exact: true }).click();
+      await page.waitForTimeout(500);
+      await denetle(page, `${ad}-24-not-tam`);
+      await page.getByRole('button', { name: 'Tam ekrandan çık' }).click();
+    }
+    await page.getByRole('button', { name: 'Belgeyi kapat' }).click();
+    await expect(page.locator('.taslak-kutu')).toBeVisible();
+    await page.waitForTimeout(6500); // bildirim kapansın
+    await denetle(page, `${ad}-25-not-taslaklar`);
+
     if (width < 1000) await page.getByRole('button', { name: /Araçlar menüsü/ }).click();
     await page.getByRole('button', { name: 'Hakkında ve lisans' }).click();
     await denetle(page, `${ad}-11-hakkinda`);
