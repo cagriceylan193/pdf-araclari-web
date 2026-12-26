@@ -1,2 +1,2 @@
 // tools/surum.js üretir
-export const SURUM = '1.0.0-acccc042';
+export const SURUM = '1.0.0-9c43b741';

@@ -530,6 +530,12 @@ export function notKur() {
     return true;
   }
 
+  function notaGit(id, { sayfa, not }) {
+    gorunum.git(sayfa, not.kutu?.[1] ?? not.cizgi?.[0][0][1] ?? not.dortlu[0][1]);
+    aracSec('sec');
+    sec(id);
+  }
+
   // ---- not listesi (klavye ve ekran okuyucu için de tam erişim) ----
   async function listeAc() {
     const govde = el('.icerik.not-liste', { tabIndex: 0 }, el('p.soluk', {}, 'Sayfalar okunuyor.'));
@@ -547,9 +553,7 @@ export function notKur() {
         for (const { id, not } of sayfaNotlari(no)) {
           const git = el('button.not-git', { type: 'button', onclick: () => {
             d.close();
-            gorunum.git(no, not.kutu?.[1] ?? not.cizgi?.[0][0][1] ?? not.dortlu[0][1]);
-            aracSec('sec');
-            sec(id);
+            notaGit(id, { sayfa: no, not });
           } }, el('i.renk-nokta'), el('span', {}, el('b', {}, AD[not.tur]), el('small', {}, `Sayfa ${no + 1}${not.yazi ? ` · ${not.yazi.replace(/\s+/g, ' ').slice(0, 60)}` : ''}`)));
           git.querySelector('i').style.setProperty('--renk', not.renk);
           satir.push(el('li', {}, git, simgeDugme(`${AD[not.tur]} notunu sil, sayfa ${no + 1}`, 'cop', () => { yap([kayitDegis(id, null)]); ciz(); })));
@@ -580,8 +584,14 @@ export function notKur() {
   }
   async function kaydet(duz, dosyaAdi) {
     yazici.yaz();
-    const liste = sirali(degisen).map(([, k]) => k);
-    const veri = await calistir('Notlar kaydediliyor', (o) => motor.istek('notKaydet', { belge: kimlik(belge), degisen: liste, duz }, o));
+    const kayitlar = sirali(degisen);
+    const liste = kayitlar.map(([, k]) => k);
+    let veri;
+    try { veri = await calistir('Notlar kaydediliyor', (o) => motor.istek('notKaydet', { belge: kimlik(belge), degisen: liste, duz }, o)); } catch (e) {
+      const sorunlu = kayitlar[e.ek?.sira]; // yazılamayan nota götür
+      if (sorunlu) notaGit(...sorunlu);
+      throw e;
+    }
     sonucGoster({ baslik: duz ? 'Düz kopya hazır' : 'Notlu PDF hazır', dosyalar: [{ ad: pdfAdi(dosyaAdi, 'notlu'), veri }], aciklama: `${belge.sayfa} sayfa` });
   }
 
