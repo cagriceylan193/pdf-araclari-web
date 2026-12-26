@@ -265,6 +265,7 @@ export class NotGorunum {
     const r = not.ozgun && this.s.resim(id);
     if (!r) { if (!not.ozgun || not.cizgi) notCiz(c, not); return; }
     const [a, b, x, y] = r.kutu;
+    c.imageSmoothingQuality = 'high'; // küçültünce ince yazı kopmasın
     c.drawImage(r.tuval, a + not.ozgun[0], b + not.ozgun[1], x - a, y - b);
   }
 
