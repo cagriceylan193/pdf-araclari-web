@@ -39,7 +39,7 @@ export class NotGorunum {
     for (const [ad, f] of [['pointerdown', 'bas'], ['pointermove', 'hareket'], ['pointerup', 'birak'], ['pointercancel', 'vazgec']]) this.kap.addEventListener(ad, (e) => this[f](e));
     this.kap.addEventListener('touchstart', (e) => this.dokunmaBas(e), { passive: false });
     this.kap.addEventListener('touchmove', (e) => this.dokunmaHareket(e), { passive: false });
-    for (const ad of ['touchend', 'touchcancel']) this.kap.addEventListener(ad, (e) => { if (e.touches.length < 2) this.kistir = null; });
+    for (const ad of ['touchend', 'touchcancel']) this.kap.addEventListener(ad, (e) => { if (e.touches.length < 2) this.kistirBitir(); });
     for (const ad of ['gesturestart', 'gesturechange']) this.kap.addEventListener(ad, (e) => e.preventDefault()); // Safari sayfayı büyütmesin
     this.kap.addEventListener('contextmenu', (e) => e.preventDefault());
     this.kap.addEventListener('wheel', (e) => {
@@ -317,6 +317,7 @@ export class NotGorunum {
       this.kalemZamani = performance.now();
       this.s.kalemGeldi();
       if (this.aktif && this.aktif.tip !== 'pen') this.vazgec(); // avuç önce değmişse iz silinir
+      this.kistirBitir(); // avucun iki noktası “iki parmak” sanılmış olabilir
     }
     if (this.aktif || this.kistir || (e.pointerType === 'touch' && this.avuc())) return;
     const p = this.yer(e);
@@ -574,6 +575,11 @@ export class NotGorunum {
       this.vazgec();
       this.kistir = { u: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), olcek: this.olcek, x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 };
     } else if (this.tutuldu || this.cizer('touch')) e.preventDefault();
+  }
+
+  kistirBitir() {
+    if (this.kistir?.bekler) cancelAnimationFrame(this.kistir.bekler);
+    this.kistir = null;
   }
 
   dokunmaHareket(e) {

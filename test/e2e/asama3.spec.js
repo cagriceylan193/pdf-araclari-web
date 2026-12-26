@@ -251,3 +251,42 @@ test('Not: çevrimdışı not alınır, taslak sürer', async ({ page, sunucu })
   const r = await kaydet(page, 'e-not-cevrimdisi.pdf');
   expect(incele('notlar', r.yol)[0].mu.map((a) => a[0])).toEqual(['Ink']);
 });
+
+/** Yapay dokunma olayı: noktalar [x, y] (sayfanın sol üstüne göre px). Sonuç: engellendi mi */
+const dokun = (page, ad, noktalar, tur = 'direct') => page.evaluate(([a, n, t]) => {
+  const kap = document.querySelector('.not-kap');
+  const r = kap.getBoundingClientRect();
+  const l = n.map(([x, y], i) => ({ identifier: 20 + i, clientX: r.x + x, clientY: r.y + y, touchType: t }));
+  const e = new Event(a, { bubbles: true, cancelable: true });
+  Object.assign(e, { touches: a === 'touchend' ? [] : l, changedTouches: l });
+  kap.dispatchEvent(e);
+  return e.defaultPrevented;
+}, [ad, noktalar, tur]);
+
+test('Not: iki avuç noktası ekrandayken de kalem yazar; süren iki parmak hareketi biter', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu);
+  await arac(page, 'Kalem');
+  await dokun(page, 'touchstart', [[300, 400], [380, 430]]);
+  await iz(page, cizgi(80, 300, 180, 300), { birak: false });
+  const once = (await sayfa(page).boundingBox()).width;
+  await dokun(page, 'touchmove', [[250, 380], [430, 450]]); // avuç kayar: yakınlaştırmamalı
+  await page.waitForTimeout(100);
+  expect((await sayfa(page).boundingBox()).width).toBe(once);
+  await iz(page, [[180, 300, 0.5]]);
+  expect((await adet(page)).filter((x) => x === 'Kalem').length).toBe(1);
+});
+
+test('Not: kalem yazarken gelen avuç dokunuşu (touchstart) engellenir', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu);
+  await arac(page, 'Seç ve kaydır'); // bu araçta iki parmak dışında engellenecek başka neden yok
+  expect(await dokun(page, 'touchstart', [[300, 400]])).toBe(false);
+  await dokun(page, 'touchend', [[300, 400]]);
+  await iz(page, [[100, 500, 0.5]], { birak: false });
+  expect(await dokun(page, 'touchstart', [[300, 400]])).toBe(true);
+  const once = (await sayfa(page).boundingBox()).width;
+  await dokun(page, 'touchstart', [[300, 400], [380, 430]]);
+  await iz(page, [[100, 500, 0.5]]);
+  await dokun(page, 'touchmove', [[200, 380], [480, 450]]);
+  await page.waitForTimeout(100);
+  expect((await sayfa(page).boundingBox()).width).toBe(once);
+});
