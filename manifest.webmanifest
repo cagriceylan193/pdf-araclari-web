@@ -3,7 +3,7 @@
   "short_name": "PDF Araçları",
   "description": "PDF kesme, birleştirme, resimden PDF ve filigran. Dosyalar cihazınızda kalır.",
   "lang": "tr",
-  "id": "./",
+  "id": "/pdf-araclari-web/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
