@@ -25,13 +25,16 @@ export const test = temel.extend({
     s.closeAllConnections();
     s.close();
   },
-  uyg: async ({ page, sunucu, stilUyarisi }, kullan) => {
+  // Yalnız Makale Getir testleri doldurur: (url) => izinli mi. Varsayılan boş: her dış istek hatadır.
+  izinliDis: [null, { option: true }],
+  uyg: async ({ page, sunucu, stilUyarisi, izinliDis }, kullan) => {
     const sorun = [];
+    const izinli = (u) => !!izinliDis && izinliDis.some((k) => u.startsWith(`${k}/`));
     const kok = new URL(sunucu.adres).origin;
-    page.on('request', (r) => { if (!r.url().startsWith(kok) && !/^(blob|data):/.test(r.url())) sorun.push(`dış istek: ${r.url()}`); });
+    page.on('request', (r) => { if (!r.url().startsWith(kok) && !/^(blob|data):/.test(r.url()) && !izinli(r.url())) sorun.push(`dış istek: ${r.url()}`); });
     page.on('pageerror', (e) => sorun.push(`hata: ${e.message}`));
-    page.on('console', (m) => { if (m.type() === 'error' && (stilUyarisi || !/apply a stylesheet/.test(m.text()))) sorun.push(`konsol: ${m.text()}`); });
-    page.on('response', (r) => { if (r.status() >= 400) sorun.push(`${r.status()}: ${r.url()}`); });
+    page.on('console', (m) => { if (m.type() === 'error' && !izinli(m.location().url || '') && !(izinliDis && /access control|Access-Control-Allow-Origin/.test(m.text())) && (stilUyarisi || !/apply a stylesheet/.test(m.text()))) sorun.push(`konsol: ${m.text()}`); });
+    page.on('response', (r) => { if (r.status() >= 400 && !izinli(r.url())) sorun.push(`${r.status()}: ${r.url()}`); });
     await kullan({ sorun });
     expect(sorun).toEqual([]);
   },
