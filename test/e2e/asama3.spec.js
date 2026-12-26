@@ -347,3 +347,32 @@ test('Not: yazılamayan karakter kaydı durdurunca hata yeri söylenir ve not se
   await expect(page.locator('.not-secim')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Yazıyı düzenle' })).toBeVisible();
 });
+
+test('Not: yazı tipi geç yüklense de dosyadaki metin kutusunun satırları değişmez', async ({ page, sunucu, uyg }) => {
+  await ac(page, sunucu);
+  await arac(page, 'Metin kutusu');
+  await iz(page, [[300, 200]]);
+  await page.locator('textarea').fill('Uzunca bir metin kutusu satırlara bölünsün diye yazıldı; WWWW MMMM iiii llll ölçüsü yazı tipine göre değişir, ğüşıöç harfleri de vardır.');
+  await page.getByRole('button', { name: 'Tamam' }).click();
+  const once = await kaydet(page, 'e-font-1.pdf', true);
+  const r = await kaydet(page, 'e-font-2.pdf');
+  await page.addInitScript(() => { // yazı tipi 1,5 sn geç gelir
+    const asil = FontFace.prototype.load;
+    FontFace.prototype.load = function load() { return new Promise((c) => { setTimeout(c, 1500); }).then(() => asil.call(this)); };
+  });
+  await page.goto('about:blank');
+  await page.goto(`${sunucu.adres}#not`);
+  const [f] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'PDF seç' }).click()]);
+  await f.setFiles(r.yol);
+  await expect(page.locator('.not-sayfa.dolu').first()).toBeVisible();
+  await arac(page, 'Seç ve kaydır');
+  await page.getByRole('button', { name: 'Not listesi' }).click();
+  await page.locator('.not-git').first().click();
+  await expect(page.locator('.not-secim')).toBeVisible();
+  await page.waitForTimeout(400);
+  await iz(page, [[330, 215], [330, 240], [330, 315]]); // yalnız taşı
+  const son = await kaydet(page, 'e-font-3.pdf', true);
+  const satir = (y) => Object.values(Object.groupBy(incele('bilgi', y).sayfalar[0].kelime, (k) => Math.round(k[2]))).map((l) => l.map((k) => k[0]).join(' ')).filter((s) => !/^Sayfa/.test(s));
+  expect(satir(once.yol).length).toBeGreaterThan(2);
+  expect(satir(son.yol)).toEqual(satir(once.yol));
+});

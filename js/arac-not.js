@@ -38,7 +38,8 @@ const metinGenisligi = (yazi, boy) => {
 };
 let yaziTipi;
 const yaziTipiYukle = () => {
-  yaziTipi ||= new FontFace('PANoto', `url(${new URL('../fonts/NotoSans-PDF.ttf', import.meta.url).href})`).load().then((f) => { document.fonts.add(f); });
+  yaziTipi ||= new FontFace('PANoto', `url(${new URL('../fonts/NotoSans-PDF.ttf', import.meta.url).href})`).load()
+    .then((f) => { document.fonts.add(f); }).catch((e) => { yaziTipi = null; throw e; });
   return yaziTipi;
 };
 const satirlaMetin = (n, en = n.kutu[2] - n.kutu[0]) => {
@@ -140,7 +141,8 @@ export function notKur() {
   function notlariOku(no) {
     if (!okunan.has(no)) {
       const b = belge;
-      okunan.set(no, motor.istek('notlar', { belge: kimlik(b), sayfa: no }).then((l) => {
+      okunan.set(no, motor.istek('notlar', { belge: kimlik(b), sayfa: no }).then(async (l) => {
+        if (l.some((n) => n.tur === 'metin')) await yaziTipiYukle(); // satırlar yazı tipiyle ölçülür
         if (belge !== b) return;
         for (const n of l) {
           const { indeks, ...not } = n;
